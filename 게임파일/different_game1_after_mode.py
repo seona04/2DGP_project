@@ -4,11 +4,9 @@ from time import monotonic
 from pico2d import (
     SDL_BUTTON_LEFT,
     SDL_BLENDMODE_BLEND,
-    SDL_KEYDOWN,
     SDL_MOUSEBUTTONDOWN,
     SDL_QUIT,
     SDL_SetTextureBlendMode,
-    SDLK_ESCAPE,
     clear_canvas,
     delay,
     get_events,
@@ -80,6 +78,10 @@ GLOVE_CENTER_Y = 252
 GLOVE_WIDTH = 54
 GLOVE_HEIGHT = 27
 O_MARKER_SIZE = 54
+END_BUTTON_REGION = (650, 550, 160, 34)
+RETRY_BUTTON_REGION = (565, 55, 160, 34)
+EXIT_BUTTON_REGION = (725, 55, 135, 29)
+LAST_RESULT = None
 CLICK_REGIONS = {
     "display_case": (
         OBJECT_CENTER_X,
@@ -281,7 +283,15 @@ def _draw_timer_items(hint_icon, timer_icon, timer_sprite):
         item_left += item_width + ITEM_GAP
 
 
+def _draw_button(button, region):
+    center_x, center_y, width, height = region
+    button.draw(center_x, center_y, width, height)
+
+
 def run():
+    global LAST_RESULT
+
+    LAST_RESULT = None
     image = load_image(
         str(Path(__file__).with_name("different_game1_after.png"))
     )
@@ -356,54 +366,126 @@ def run():
         _enable_alpha(asset, label)
     o_marker = load_image(str(Path(__file__).with_name("O_ui.png")))
     _enable_alpha(o_marker, "click marker")
-    marked_regions = set()
-    start_time = monotonic()
+    end_button = load_image(str(Path(__file__).with_name("button_exit.png")))
+    retry_button = load_image(str(Path(__file__).with_name("button_start.png")))
+    for asset, label in (
+        (end_button, "collection end button"),
+        (retry_button, "retry button"),
+    ):
+        _enable_alpha(asset, label)
 
     while True:
-        for event in get_events():
-            if event.type == SDL_QUIT:
-                return "exit"
-            if event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
-                return "exit"
-            if (
-                event.type == SDL_MOUSEBUTTONDOWN
-                and event.button == SDL_BUTTON_LEFT
-            ):
-                for name, region in CLICK_REGIONS.items():
-                    if _contains_click(region, event.x, event.y):
-                        marked_regions.add(name)
+        marked_regions = set()
+        start_time = monotonic()
+        completion_elapsed = None
 
-        clear_canvas()
-        image.draw(
-            CANVAS_WIDTH // 2,
-            CANVAS_HEIGHT // 2,
-            CANVAS_WIDTH,
-            CANVAS_HEIGHT,
-        )
-        elapsed = monotonic() - start_time
-        overlay_opacity = min(elapsed / OVERLAY_FADE_DURATION, 1.0)
-        _draw_fading_overlay(
-            painting_sprite, _draw_painting, elapsed, overlay_opacity
-        )
-        _draw_fading_overlay(
-            toolbox_sprite, _draw_toolbox, elapsed, overlay_opacity
-        )
-        _draw_fading_overlay(
-            screw_sprite, _draw_screws, elapsed, overlay_opacity
-        )
-        _draw_fading_overlay(
-            display_case_sprite, _draw_object, elapsed, overlay_opacity
-        )
-        _draw_fading_overlay(
-            pocketwatch_sprite, _draw_pocketwatch, elapsed, overlay_opacity
-        )
-        _draw_fading_overlay(
-            glove_sprite, _draw_glove, elapsed, overlay_opacity
-        )
-        _draw_click_markers(o_marker, marked_regions)
-        _draw_timer(timer_sprite, elapsed)
-        _draw_timer_items(hint_icon, timer_icon, timer_sprite)
-        update_canvas()
-        if elapsed >= TIMER_DURATION:
-            return "different_game2_before"
-        delay(0.01)
+        while True:
+            retry_round = False
+            for event in get_events():
+                if event.type == SDL_QUIT:
+                    return "exit"
+                if (
+                    event.type != SDL_MOUSEBUTTONDOWN
+                    or event.button != SDL_BUTTON_LEFT
+                ):
+                    continue
+
+                elapsed_now = min(monotonic() - start_time, TIMER_DURATION)
+                all_found = len(marked_regions) == len(CLICK_REGIONS)
+                if all_found:
+                    if _contains_click(
+                        END_BUTTON_REGION, event.x, event.y
+                    ):
+                        LAST_RESULT = {
+                            "success": True,
+                            "remaining_seconds": max(
+                                TIMER_DURATION - completion_elapsed, 0.0
+                            ),
+                            "found_regions": frozenset(marked_regions),
+                        }
+                        return "different_game2_before"
+                    continue
+
+                if elapsed_now >= TIMER_DURATION:
+                    if _contains_click(
+                        RETRY_BUTTON_REGION, event.x, event.y
+                    ):
+                        retry_round = True
+                        break
+                    if _contains_click(EXIT_BUTTON_REGION, event.x, event.y):
+                        LAST_RESULT = {
+                            "success": False,
+                            "remaining_seconds": 0.0,
+                            "found_regions": frozenset(marked_regions),
+                        }
+                        return "title_ui"
+                    continue
+
+                matching_regions = [
+                    (name, region)
+                    for name, region in CLICK_REGIONS.items()
+                    if name not in marked_regions
+                    and _contains_click(region, event.x, event.y)
+                ]
+                if matching_regions:
+                    name, _ = min(
+                        matching_regions,
+                        key=lambda item: item[1][2] * item[1][3],
+                    )
+                    marked_regions.add(name)
+                    if len(marked_regions) == len(CLICK_REGIONS):
+                        completion_elapsed = elapsed_now
+
+            if retry_round:
+                break
+
+            wall_elapsed = min(monotonic() - start_time, TIMER_DURATION)
+            all_found = len(marked_regions) == len(CLICK_REGIONS)
+            elapsed = (
+                completion_elapsed
+                if completion_elapsed is not None
+                else wall_elapsed
+            )
+            timed_out = not all_found and wall_elapsed >= TIMER_DURATION
+
+            clear_canvas()
+            image.draw(
+                CANVAS_WIDTH // 2,
+                CANVAS_HEIGHT // 2,
+                CANVAS_WIDTH,
+                CANVAS_HEIGHT,
+            )
+            if not timed_out:
+                overlay_opacity = min(elapsed / OVERLAY_FADE_DURATION, 1.0)
+                _draw_fading_overlay(
+                    painting_sprite, _draw_painting, elapsed, overlay_opacity
+                )
+                _draw_fading_overlay(
+                    toolbox_sprite, _draw_toolbox, elapsed, overlay_opacity
+                )
+                _draw_fading_overlay(
+                    screw_sprite, _draw_screws, elapsed, overlay_opacity
+                )
+                _draw_fading_overlay(
+                    display_case_sprite, _draw_object, elapsed, overlay_opacity
+                )
+                _draw_fading_overlay(
+                    pocketwatch_sprite,
+                    _draw_pocketwatch,
+                    elapsed,
+                    overlay_opacity,
+                )
+                _draw_fading_overlay(
+                    glove_sprite, _draw_glove, elapsed, overlay_opacity
+                )
+
+            _draw_click_markers(o_marker, marked_regions)
+            _draw_timer(timer_sprite, elapsed)
+            _draw_timer_items(hint_icon, timer_icon, timer_sprite)
+            if all_found:
+                _draw_button(end_button, END_BUTTON_REGION)
+            elif timed_out:
+                _draw_button(retry_button, RETRY_BUTTON_REGION)
+                _draw_button(end_button, EXIT_BUTTON_REGION)
+            update_canvas()
+            delay(0.01)
