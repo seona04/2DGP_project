@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import different_game1_after_mode
 from pico2d import (
     SDL_BLENDMODE_BLEND,
     SDL_BUTTON_LEFT,
@@ -37,6 +38,15 @@ def _clicked_next_button(mouse_x, mouse_y):
 
 
 def run():
+    result = different_game1_after_mode.LAST_RESULT
+    expected_regions = frozenset(different_game1_after_mode.CLICK_REGIONS)
+    if (
+        result is None
+        or not result.get("success")
+        or result.get("found_regions") != expected_regions
+    ):
+        return "title_ui"
+
     image = load_image(
         str(Path(__file__).with_name("different_game2_before.png"))
     )

@@ -18,6 +18,8 @@ from timer_ui import (
     CANVAS_WIDTH,
     TIMER_COLUMNS,
     TIMER_DURATION,
+    TIMER_DURATION_FRAMES,
+    TIMER_FPS,
     TIMER_FRAME_COUNT,
     TIMER_LEFT_MARGIN,
     TIMER_ROWS,
@@ -29,14 +31,24 @@ from timer_ui import (
 
 
 ITEM_GAP = 0
-OBJECT_FRAME_COUNT = 6
-OBJECT_SOURCE_TOP = 190
-OBJECT_SOURCE_HEIGHT = 389
+# Each full-scene frame already contains its matching display case and pocketwatch.
+BACKGROUND_FRAME_COUNT = 6
+FRAME_DURATION = 1.0 / TIMER_FPS
+ANIMATION_SCHEDULE = {
+    # Role-based inference: Alice adjusts the painting; Lucas uses the toolbox,
+    # screws, case, and glove while stealing Edward's watch. Noah remains a
+    # witness because no current sprite maps to an action for him. Reverse order:
+    # glove on departure -> watch/case -> screws -> toolbox -> shop arrangement.
+    "glove": (0 * TIMER_FPS, 3 * TIMER_FPS),
+    "display_case": (8 * TIMER_FPS, 8 * TIMER_FPS),
+    "screws": (21 * TIMER_FPS, 4 * TIMER_FPS),
+    "toolbox": (32 * TIMER_FPS, 6 * TIMER_FPS),
+    "painting": (46 * TIMER_FPS, 5 * TIMER_FPS),
+}
 OBJECT_CENTER_X = 409
 OBJECT_CENTER_Y = 227
 OBJECT_WIDTH = 236
 OBJECT_HEIGHT = 340
-OVERLAY_FADE_DURATION = 2.0
 PAINTING_FRAME_COUNT = 6
 PAINTING_SOURCE_TOP = 210
 PAINTING_SOURCE_HEIGHT = 325
@@ -44,11 +56,6 @@ PAINTING_CENTER_X = 282
 PAINTING_CENTER_Y = 451
 PAINTING_WIDTH = 108
 PAINTING_HEIGHT = 144
-POCKETWATCH_FRAME_COUNT = 7
-POCKETWATCH_FRAME_START_X = 276
-POCKETWATCH_FRAME_WIDTH = 270
-POCKETWATCH_SOURCE_TOP = 260
-POCKETWATCH_SOURCE_HEIGHT = 190
 POCKETWATCH_CENTER_X = 409
 POCKETWATCH_CENTER_Y = 245
 POCKETWATCH_WIDTH = 68
@@ -78,7 +85,7 @@ GLOVE_CENTER_Y = 252
 GLOVE_WIDTH = 54
 GLOVE_HEIGHT = 27
 O_MARKER_SIZE = 54
-END_BUTTON_REGION = (650, 550, 160, 34)
+END_BUTTON_REGION = (650, 550, 192, 36)
 RETRY_BUTTON_REGION = (565, 55, 160, 34)
 EXIT_BUTTON_REGION = (725, 55, 135, 29)
 LAST_RESULT = None
@@ -110,6 +117,21 @@ CLICK_REGIONS = {
     ),
     "screws": (SCREW_CENTER_X, SCREW_CENTER_Y, SCREW_WIDTH, SCREW_HEIGHT),
 }
+ANIMATION_FRAME_COUNTS = {
+    "display_case": BACKGROUND_FRAME_COUNT,
+    "glove": GLOVE_FRAME_COUNT,
+    "painting": PAINTING_FRAME_COUNT,
+    "toolbox": TOOLBOX_FRAME_COUNT,
+    "screws": SCREW_FRAME_COUNT,
+}
+CLICK_REGION_REVEAL_FRAMES = {
+    "display_case": ("display_case", 1),
+    "pocketwatch": ("display_case", 2),
+    "glove": ("glove", 1),
+    "painting": ("painting", 1),
+    "toolbox": ("toolbox", 1),
+    "screws": ("screws", 1),
+}
 
 
 def _timer_frame_state(elapsed):
@@ -120,34 +142,52 @@ def _timer_frame_state(elapsed):
     return frame_index, next_frame_index, frame_position - frame_index
 
 
-def _object_frame_index(elapsed):
-    return _animation_frame_index(elapsed, OBJECT_FRAME_COUNT)
+def _animation_frame_index(game_frame, frame_count, animation_name):
+    start_frame, duration_frames = ANIMATION_SCHEDULE[animation_name]
+    if game_frame < start_frame:
+        return 0
 
-
-def _animation_frame_index(elapsed, frame_count):
-    progress = min(max(elapsed / TIMER_DURATION, 0.0), 1.0)
-    return min(int(progress * frame_count), frame_count - 1)
-
-
-def _draw_object(sprite, elapsed):
-    frame_width = sprite.w // OBJECT_FRAME_COUNT
-    frame_bottom = sprite.h - OBJECT_SOURCE_TOP - OBJECT_SOURCE_HEIGHT
-    sprite.clip_draw(
-        _object_frame_index(elapsed) * frame_width,
-        frame_bottom,
-        frame_width,
-        OBJECT_SOURCE_HEIGHT,
-        OBJECT_CENTER_X,
-        OBJECT_CENTER_Y,
-        OBJECT_WIDTH,
-        OBJECT_HEIGHT,
+    progress_frame = min(game_frame - start_frame, duration_frames)
+    return min(
+        progress_frame * frame_count // duration_frames,
+        frame_count - 1,
     )
 
 
-def _draw_glove(sprite, elapsed):
+def _click_target_is_revealed(game_frame, region_name):
+    animation_name, reveal_frame = CLICK_REGION_REVEAL_FRAMES[region_name]
+    return (
+        _animation_frame_index(
+            game_frame,
+            ANIMATION_FRAME_COUNTS[animation_name],
+            animation_name,
+        )
+        >= reveal_frame
+    )
+
+
+def _draw_background(sprite, game_frame):
+    frame_width = sprite.w // BACKGROUND_FRAME_COUNT
+    sprite.clip_draw(
+        _animation_frame_index(
+            game_frame, BACKGROUND_FRAME_COUNT, "display_case"
+        )
+        * frame_width,
+        0,
+        frame_width,
+        sprite.h,
+        CANVAS_WIDTH // 2,
+        CANVAS_HEIGHT // 2,
+        CANVAS_WIDTH,
+        CANVAS_HEIGHT,
+    )
+
+
+def _draw_glove(sprite, game_frame):
     frame_bottom = sprite.h - GLOVE_SOURCE_TOP - GLOVE_SOURCE_HEIGHT
     sprite.clip_draw(
-        _animation_frame_index(elapsed, GLOVE_FRAME_COUNT) * GLOVE_FRAME_WIDTH,
+        _animation_frame_index(game_frame, GLOVE_FRAME_COUNT, "glove")
+        * GLOVE_FRAME_WIDTH,
         frame_bottom,
         GLOVE_FRAME_WIDTH,
         GLOVE_SOURCE_HEIGHT,
@@ -158,11 +198,12 @@ def _draw_glove(sprite, elapsed):
     )
 
 
-def _draw_painting(sprite, elapsed):
+def _draw_painting(sprite, game_frame):
     frame_width = sprite.w // PAINTING_FRAME_COUNT
     frame_bottom = sprite.h - PAINTING_SOURCE_TOP - PAINTING_SOURCE_HEIGHT
     sprite.clip_draw(
-        _animation_frame_index(elapsed, PAINTING_FRAME_COUNT) * frame_width,
+        _animation_frame_index(game_frame, PAINTING_FRAME_COUNT, "painting")
+        * frame_width,
         frame_bottom,
         frame_width,
         PAINTING_SOURCE_HEIGHT,
@@ -173,26 +214,10 @@ def _draw_painting(sprite, elapsed):
     )
 
 
-def _draw_pocketwatch(sprite, elapsed):
-    frame_bottom = sprite.h - POCKETWATCH_SOURCE_TOP - POCKETWATCH_SOURCE_HEIGHT
-    sprite.clip_draw(
-        POCKETWATCH_FRAME_START_X
-        + _animation_frame_index(elapsed, POCKETWATCH_FRAME_COUNT)
-        * POCKETWATCH_FRAME_WIDTH,
-        frame_bottom,
-        POCKETWATCH_FRAME_WIDTH,
-        POCKETWATCH_SOURCE_HEIGHT,
-        POCKETWATCH_CENTER_X,
-        POCKETWATCH_CENTER_Y,
-        POCKETWATCH_WIDTH,
-        POCKETWATCH_HEIGHT,
-    )
-
-
-def _draw_toolbox(sprite, elapsed):
+def _draw_toolbox(sprite, game_frame):
     frame_bottom = sprite.h - TOOLBOX_SOURCE_TOP - TOOLBOX_SOURCE_HEIGHT
     sprite.clip_draw(
-        _animation_frame_index(elapsed, TOOLBOX_FRAME_COUNT)
+        _animation_frame_index(game_frame, TOOLBOX_FRAME_COUNT, "toolbox")
         * TOOLBOX_FRAME_WIDTH,
         frame_bottom,
         TOOLBOX_FRAME_WIDTH,
@@ -204,10 +229,10 @@ def _draw_toolbox(sprite, elapsed):
     )
 
 
-def _draw_screws(sprite, elapsed):
+def _draw_screws(sprite, game_frame):
     frame_bottom = sprite.h - SCREW_SOURCE_TOP - SCREW_SOURCE_HEIGHT
     sprite.clip_draw(
-        _animation_frame_index(elapsed, SCREW_FRAME_COUNT)
+        _animation_frame_index(game_frame, SCREW_FRAME_COUNT, "screws")
         * SCREW_FRAME_WIDTH,
         frame_bottom,
         SCREW_FRAME_WIDTH,
@@ -217,12 +242,6 @@ def _draw_screws(sprite, elapsed):
         SCREW_WIDTH,
         SCREW_HEIGHT,
     )
-
-
-def _draw_fading_overlay(sprite, draw_frame, elapsed, opacity):
-    sprite.opacify(opacity)
-    draw_frame(sprite, elapsed)
-    sprite.opacify(1.0)
 
 
 def _contains_click(region, mouse_x, mouse_y):
@@ -292,19 +311,20 @@ def run():
     global LAST_RESULT
 
     LAST_RESULT = None
-    image = load_image(
-        str(Path(__file__).with_name("different_game1_after.png"))
+    background_sprite = load_image(
+        str(Path(__file__).with_name("different_game1_background_animation_sprite.png"))
     )
+    if (
+        background_sprite.w != CANVAS_WIDTH * BACKGROUND_FRAME_COUNT
+        or background_sprite.h != CANVAS_HEIGHT
+    ):
+        raise RuntimeError(
+            "Background animation sprite must contain six 800x600 frames"
+        )
     timer_sprite = load_image(
         str(Path(__file__).with_name("timer_animation_sprite.png"))
     )
     prepare_timer_sprite(timer_sprite)
-    display_case_sprite = load_image(
-        str(Path(__file__).with_name("진열장_animation_sprite.png"))
-    )
-    _enable_alpha(display_case_sprite, "display case sprite")
-    if display_case_sprite.w % OBJECT_FRAME_COUNT:
-        raise RuntimeError("Display case sprite must contain six equal-width frames")
     painting_sprite = load_image(
         str(Path(__file__).with_name("액자_animation_sprite.png"))
     )
@@ -314,20 +334,6 @@ def run():
     ):
         raise RuntimeError("Painting sprite dimensions do not match its six-frame layout")
     _enable_alpha(painting_sprite, "painting sprite")
-    pocketwatch_sprite = load_image(
-        str(Path(__file__).with_name("황금회중시계_animation_sprite.png"))
-    )
-    if (
-        pocketwatch_sprite.w
-        < POCKETWATCH_FRAME_START_X
-        + POCKETWATCH_FRAME_COUNT * POCKETWATCH_FRAME_WIDTH
-        or pocketwatch_sprite.h
-        < POCKETWATCH_SOURCE_TOP + POCKETWATCH_SOURCE_HEIGHT
-    ):
-        raise RuntimeError(
-            "Pocketwatch sprite dimensions do not match its seven-frame layout"
-        )
-    _enable_alpha(pocketwatch_sprite, "pocketwatch sprite")
     toolbox_sprite = load_image(
         str(Path(__file__).with_name("공구함_animation_sprite.png"))
     )
@@ -366,20 +372,37 @@ def run():
         _enable_alpha(asset, label)
     o_marker = load_image(str(Path(__file__).with_name("O_ui.png")))
     _enable_alpha(o_marker, "click marker")
-    end_button = load_image(str(Path(__file__).with_name("button_exit.png")))
+    evidence_end_button = load_image(
+        str(Path(__file__).with_name("button_evidence_end.png"))
+    )
+    exit_button = load_image(str(Path(__file__).with_name("button_exit.png")))
     retry_button = load_image(str(Path(__file__).with_name("button_start.png")))
     for asset, label in (
-        (end_button, "collection end button"),
+        (evidence_end_button, "evidence collection end button"),
+        (exit_button, "exit button"),
         (retry_button, "retry button"),
     ):
         _enable_alpha(asset, label)
 
     while True:
         marked_regions = set()
-        start_time = monotonic()
-        completion_elapsed = None
+        game_frame = 0
+        frame_accumulator = 0.0
+        previous_frame_time = monotonic()
+        completion_frame = None
+        completion_button_shown = False
 
         while True:
+            current_time = monotonic()
+            frame_accumulator += current_time - previous_frame_time
+            previous_frame_time = current_time
+            while (
+                frame_accumulator >= FRAME_DURATION
+                and game_frame < TIMER_DURATION_FRAMES
+            ):
+                game_frame += 1
+                frame_accumulator -= FRAME_DURATION
+
             retry_round = False
             for event in get_events():
                 if event.type == SDL_QUIT:
@@ -390,23 +413,24 @@ def run():
                 ):
                     continue
 
-                elapsed_now = min(monotonic() - start_time, TIMER_DURATION)
                 all_found = len(marked_regions) == len(CLICK_REGIONS)
                 if all_found:
-                    if _contains_click(
+                    if completion_button_shown and _contains_click(
                         END_BUTTON_REGION, event.x, event.y
                     ):
                         LAST_RESULT = {
                             "success": True,
                             "remaining_seconds": max(
-                                TIMER_DURATION - completion_elapsed, 0.0
+                                TIMER_DURATION
+                                - completion_frame / TIMER_FPS,
+                                0.0,
                             ),
                             "found_regions": frozenset(marked_regions),
                         }
                         return "different_game2_before"
                     continue
 
-                if elapsed_now >= TIMER_DURATION:
+                if game_frame >= TIMER_DURATION_FRAMES:
                     if _contains_click(
                         RETRY_BUTTON_REGION, event.x, event.y
                     ):
@@ -425,6 +449,7 @@ def run():
                     (name, region)
                     for name, region in CLICK_REGIONS.items()
                     if name not in marked_regions
+                    and _click_target_is_revealed(game_frame, name)
                     and _contains_click(region, event.x, event.y)
                 ]
                 if matching_regions:
@@ -434,58 +459,40 @@ def run():
                     )
                     marked_regions.add(name)
                     if len(marked_regions) == len(CLICK_REGIONS):
-                        completion_elapsed = elapsed_now
+                        completion_frame = game_frame
 
             if retry_round:
                 break
 
-            wall_elapsed = min(monotonic() - start_time, TIMER_DURATION)
             all_found = len(marked_regions) == len(CLICK_REGIONS)
-            elapsed = (
-                completion_elapsed
-                if completion_elapsed is not None
-                else wall_elapsed
+            animation_frame = (
+                completion_frame
+                if completion_frame is not None
+                else game_frame
             )
-            timed_out = not all_found and wall_elapsed >= TIMER_DURATION
+            elapsed = animation_frame / TIMER_FPS
+            timed_out = not all_found and game_frame >= TIMER_DURATION_FRAMES
 
             clear_canvas()
-            image.draw(
-                CANVAS_WIDTH // 2,
-                CANVAS_HEIGHT // 2,
-                CANVAS_WIDTH,
-                CANVAS_HEIGHT,
+            _draw_background(
+                background_sprite,
+                0 if timed_out else animation_frame,
             )
             if not timed_out:
-                overlay_opacity = min(elapsed / OVERLAY_FADE_DURATION, 1.0)
-                _draw_fading_overlay(
-                    painting_sprite, _draw_painting, elapsed, overlay_opacity
-                )
-                _draw_fading_overlay(
-                    toolbox_sprite, _draw_toolbox, elapsed, overlay_opacity
-                )
-                _draw_fading_overlay(
-                    screw_sprite, _draw_screws, elapsed, overlay_opacity
-                )
-                _draw_fading_overlay(
-                    display_case_sprite, _draw_object, elapsed, overlay_opacity
-                )
-                _draw_fading_overlay(
-                    pocketwatch_sprite,
-                    _draw_pocketwatch,
-                    elapsed,
-                    overlay_opacity,
-                )
-                _draw_fading_overlay(
-                    glove_sprite, _draw_glove, elapsed, overlay_opacity
-                )
+                _draw_painting(painting_sprite, animation_frame)
+                _draw_toolbox(toolbox_sprite, animation_frame)
+                _draw_screws(screw_sprite, animation_frame)
+                _draw_glove(glove_sprite, animation_frame)
 
             _draw_click_markers(o_marker, marked_regions)
             _draw_timer(timer_sprite, elapsed)
             _draw_timer_items(hint_icon, timer_icon, timer_sprite)
             if all_found:
-                _draw_button(end_button, END_BUTTON_REGION)
+                _draw_button(evidence_end_button, END_BUTTON_REGION)
             elif timed_out:
                 _draw_button(retry_button, RETRY_BUTTON_REGION)
-                _draw_button(end_button, EXIT_BUTTON_REGION)
+                _draw_button(exit_button, EXIT_BUTTON_REGION)
             update_canvas()
+            if all_found:
+                completion_button_shown = True
             delay(0.01)
