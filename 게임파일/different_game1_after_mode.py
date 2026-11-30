@@ -1,3 +1,4 @@
+from math import sin
 from pathlib import Path
 from time import monotonic
 
@@ -31,6 +32,10 @@ from timer_ui import (
 
 
 ITEM_GAP = 0
+ITEM_COUNT_START = 2
+ITEM_TIME_BONUS_SECONDS = 30
+ITEM_TIME_BONUS_FRAMES = ITEM_TIME_BONUS_SECONDS * TIMER_FPS
+ITEM_COUNT_X_OFFSETS = {"hint": 0.20, "timer": 0.12}
 # Each full-scene frame already contains its matching display case and pocketwatch.
 BACKGROUND_FRAME_COUNT = 6
 FRAME_DURATION = 1.0 / TIMER_FPS
@@ -85,6 +90,8 @@ GLOVE_CENTER_Y = 252
 GLOVE_WIDTH = 54
 GLOVE_HEIGHT = 27
 O_MARKER_SIZE = 54
+HINT_MARKER_MIN_SIZE = 82
+HINT_MARKER_MAX_SIZE = 106
 END_BUTTON_REGION = (650, 550, 192, 36)
 RETRY_BUTTON_REGION = (565, 55, 160, 34)
 EXIT_BUTTON_REGION = (725, 55, 135, 29)
@@ -266,7 +273,25 @@ def _draw_click_markers(marker, marked_regions):
         )
 
 
-def _draw_timer(sprite, elapsed):
+def _draw_hint_marker(marker, region_name, pulse_time):
+    if region_name is None:
+        return
+
+    center_x, center_y, _, _ = CLICK_REGIONS[region_name]
+    if region_name == "display_case":
+        center_y = OBJECT_CENTER_Y + 83
+    pulse = (1.0 + sin(pulse_time * 5.0)) / 2.0
+    marker_size = HINT_MARKER_MIN_SIZE + (
+        HINT_MARKER_MAX_SIZE - HINT_MARKER_MIN_SIZE
+    ) * pulse
+    marker.opacify(0.76 + 0.24 * pulse)
+    marker.draw(center_x, center_y, marker_size, marker_size)
+    marker.opacify(1.0)
+
+
+def _draw_timer(sprite, remaining_seconds):
+    visible_remaining = min(max(remaining_seconds, 0.0), TIMER_DURATION)
+    elapsed = TIMER_DURATION - visible_remaining
     frame_index, next_frame_index, opacity = _timer_frame_state(elapsed)
     sprite.opacify(1.0)
     draw_timer_frame(sprite, frame_index)
@@ -284,22 +309,76 @@ def _enable_alpha(image, label):
         )
 
 
-def _draw_timer_items(hint_icon, timer_icon, timer_sprite):
+def _timer_item_regions(hint_icon, timer_icon, timer_sprite):
     frame_width = timer_sprite.w // TIMER_COLUMNS
     frame_height = timer_sprite.h // TIMER_ROWS
     item_height = TIMER_WIDTH * frame_height / frame_width
     item_left = TIMER_LEFT_MARGIN + TIMER_WIDTH + ITEM_GAP
     top = TIMER_TOP_MARGIN
+    regions = []
 
     for item in (hint_icon, timer_icon):
         item_width = item_height * item.w / item.h
-        item.draw(
-            item_left + item_width / 2,
-            CANVAS_HEIGHT - top - item_height / 2,
-            item_width,
-            item_height,
+        regions.append(
+            (
+                item_left + item_width / 2,
+                CANVAS_HEIGHT - top - item_height / 2,
+                item_width,
+                item_height,
+            )
         )
         item_left += item_width + ITEM_GAP
+    return tuple(regions)
+
+
+def _draw_item_count(digit_sprite, region, count, horizontal_offset):
+    center_x, center_y, width, _ = region
+    frame_width = digit_sprite.w // 3
+    count_x = center_x + width * horizontal_offset
+    digit_sprite.clip_draw(
+        min(max(count, 0), 2) * frame_width,
+        0,
+        frame_width,
+        digit_sprite.h,
+        count_x,
+        center_y,
+        14,
+        17,
+    )
+
+
+def _draw_timer_items(
+    hint_icon, timer_icon, digit_sprite, item_regions, item_counts
+):
+    for item, region, item_name in zip(
+        (hint_icon, timer_icon),
+        item_regions,
+        ("hint", "timer"),
+    ):
+        center_x, center_y, width, height = region
+        item.draw(center_x, center_y, width, height)
+        _draw_item_count(
+            digit_sprite,
+            region,
+            item_counts[item_name],
+            ITEM_COUNT_X_OFFSETS[item_name],
+        )
+
+
+def _eligible_hint_targets(game_frame, marked_regions):
+    eligible = [
+        name
+        for name in CLICK_REGIONS
+        if name not in marked_regions
+        and _click_target_is_revealed(game_frame, name)
+    ]
+    return sorted(
+        eligible,
+        key=lambda name: (
+            ANIMATION_SCHEDULE[CLICK_REGION_REVEAL_FRAMES[name][0]][0],
+            CLICK_REGION_REVEAL_FRAMES[name][1],
+        ),
+    )
 
 
 def _draw_button(button, region):
@@ -365,13 +444,22 @@ def run():
     _enable_alpha(glove_sprite, "glove sprite")
     hint_icon = load_image(str(Path(__file__).with_name("item_hint.png")))
     timer_icon = load_image(str(Path(__file__).with_name("item_timer.png")))
+    item_count_digits = load_image(
+        str(Path(__file__).with_name("item_count_digits.png"))
+    )
     for asset, label in (
         (hint_icon, "hint icon"),
         (timer_icon, "timer icon"),
+        (item_count_digits, "item count digits"),
     ):
         _enable_alpha(asset, label)
+    item_regions = _timer_item_regions(hint_icon, timer_icon, timer_sprite)
     o_marker = load_image(str(Path(__file__).with_name("O_ui.png")))
     _enable_alpha(o_marker, "click marker")
+    hint_marker = load_image(
+        str(Path(__file__).with_name("hint_highlight.png"))
+    )
+    _enable_alpha(hint_marker, "hint highlight")
     evidence_end_button = load_image(
         str(Path(__file__).with_name("button_evidence_end.png"))
     )
@@ -387,6 +475,9 @@ def run():
     while True:
         marked_regions = set()
         game_frame = 0
+        time_limit_frames = TIMER_DURATION_FRAMES
+        item_counts = {"hint": ITEM_COUNT_START, "timer": ITEM_COUNT_START}
+        hinted_region = None
         frame_accumulator = 0.0
         previous_frame_time = monotonic()
         completion_frame = None
@@ -398,7 +489,7 @@ def run():
             previous_frame_time = current_time
             while (
                 frame_accumulator >= FRAME_DURATION
-                and game_frame < TIMER_DURATION_FRAMES
+                and game_frame < time_limit_frames
             ):
                 game_frame += 1
                 frame_accumulator -= FRAME_DURATION
@@ -421,16 +512,14 @@ def run():
                         LAST_RESULT = {
                             "success": True,
                             "remaining_seconds": max(
-                                TIMER_DURATION
-                                - completion_frame / TIMER_FPS,
-                                0.0,
-                            ),
+                                time_limit_frames - completion_frame, 0
+                            ) / TIMER_FPS,
                             "found_regions": frozenset(marked_regions),
                         }
-                        return "different_game2_before"
+                        return "evidence_summary"
                     continue
 
-                if game_frame >= TIMER_DURATION_FRAMES:
+                if game_frame >= time_limit_frames:
                     if _contains_click(
                         RETRY_BUTTON_REGION, event.x, event.y
                     ):
@@ -443,6 +532,22 @@ def run():
                             "found_regions": frozenset(marked_regions),
                         }
                         return "title_ui"
+                    continue
+
+                if _contains_click(item_regions[1], event.x, event.y):
+                    if item_counts["timer"] > 0:
+                        time_limit_frames += ITEM_TIME_BONUS_FRAMES
+                        item_counts["timer"] -= 1
+                    continue
+
+                if _contains_click(item_regions[0], event.x, event.y):
+                    if item_counts["hint"] > 0 and hinted_region is None:
+                        eligible_targets = _eligible_hint_targets(
+                            game_frame, marked_regions
+                        )
+                        if eligible_targets:
+                            hinted_region = eligible_targets[0]
+                            item_counts["hint"] -= 1
                     continue
 
                 matching_regions = [
@@ -458,6 +563,8 @@ def run():
                         key=lambda item: item[1][2] * item[1][3],
                     )
                     marked_regions.add(name)
+                    if name == hinted_region:
+                        hinted_region = None
                     if len(marked_regions) == len(CLICK_REGIONS):
                         completion_frame = game_frame
 
@@ -470,8 +577,10 @@ def run():
                 if completion_frame is not None
                 else game_frame
             )
-            elapsed = animation_frame / TIMER_FPS
-            timed_out = not all_found and game_frame >= TIMER_DURATION_FRAMES
+            remaining_seconds = max(
+                time_limit_frames - animation_frame, 0
+            ) / TIMER_FPS
+            timed_out = not all_found and game_frame >= time_limit_frames
 
             clear_canvas()
             _draw_background(
@@ -485,8 +594,15 @@ def run():
                 _draw_glove(glove_sprite, animation_frame)
 
             _draw_click_markers(o_marker, marked_regions)
-            _draw_timer(timer_sprite, elapsed)
-            _draw_timer_items(hint_icon, timer_icon, timer_sprite)
+            _draw_hint_marker(hint_marker, hinted_region, monotonic())
+            _draw_timer(timer_sprite, remaining_seconds)
+            _draw_timer_items(
+                hint_icon,
+                timer_icon,
+                item_count_digits,
+                item_regions,
+                item_counts,
+            )
             if all_found:
                 _draw_button(evidence_end_button, END_BUTTON_REGION)
             elif timed_out:

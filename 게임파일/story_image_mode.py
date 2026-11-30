@@ -111,6 +111,27 @@ def _pause_button_contains(mouse_x, mouse_y, overlays):
     return left <= mouse_x < right and top <= mouse_y < bottom
 
 
+def _skip_button_contains(mouse_x, mouse_y, overlays):
+    if overlays is None:
+        return False
+
+    _, pause_button, skip_button = overlays
+    pause_height = pause_button.h * BUTTON_SCALE
+    skip_width = skip_button.w * BUTTON_SCALE
+    skip_height = skip_button.h * BUTTON_SCALE
+    button_center_y = (
+        CANVAS_HEIGHT
+        - BUTTON_TOP_MARGIN
+        - max(pause_height, skip_height) / 2
+    )
+    skip_x = CANVAS_WIDTH - BUTTON_RIGHT_MARGIN - skip_width / 2
+    left = skip_x - skip_width / 2
+    right = skip_x + skip_width / 2
+    top = CANVAS_HEIGHT - button_center_y - skip_height / 2
+    bottom = CANVAS_HEIGHT - button_center_y + skip_height / 2
+    return left <= mouse_x < right and top <= mouse_y < bottom
+
+
 def _draw_scene(image, overlays, dialogue_opacity):
     clear_canvas()
     image.draw(
@@ -148,11 +169,16 @@ def run_image(image_file, dialogue_file=None):
                 result = pause_mode.run(
                     lambda: _draw_scene(image, overlays, dialogue_opacity)
                 )
-                if result == "exit":
+                if result in ("exit", "title_ui"):
                     return result
                 if result != "resume":
                     raise RuntimeError(f"Unexpected result from pause mode: {result}")
             elif event.type == SDL_MOUSEBUTTONDOWN:
+                if (
+                    event.button == SDL_BUTTON_LEFT
+                    and _skip_button_contains(event.x, event.y, overlays)
+                ):
+                    return "skip"
                 return "next"
 
         dialogue_opacity = min(

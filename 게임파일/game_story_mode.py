@@ -29,6 +29,10 @@ def run():
         result = story_module.run()
         if result == "exit":
             return result
+        if result == "title_ui":
+            return result
+        if result == "skip":
+            return different_rule_mode.run()
         if result != "next":
             raise RuntimeError(
                 f"Unexpected result from {story_module.__name__}: {result}"

@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import different_game1_after_mode
-import different_game2_before
 from pico2d import (
     SDL_BUTTON_LEFT,
     SDL_BLENDMODE_BLEND,
@@ -10,7 +9,6 @@ from pico2d import (
     SDL_QUIT,
     SDL_SetTextureBlendMode,
     SDLK_ESCAPE,
-    SDLK_SPACE,
     clear_canvas,
     delay,
     get_events,
@@ -54,17 +52,13 @@ def run():
             if event.type == SDL_KEYDOWN:
                 if event.key == SDLK_ESCAPE:
                     return "exit"
-                if event.key == SDLK_SPACE:
-                    return "title_ui"
+                # Space is ignored here; the close button starts the game.
             if (
                 event.type == SDL_MOUSEBUTTONDOWN
                 and event.button == SDL_BUTTON_LEFT
                 and _clicked_close_button(event.x, event.y)
             ):
-                result = different_game1_after_mode.run()
-                if result == "different_game2_before":
-                    return different_game2_before.run()
-                return result
+                return different_game1_after_mode.run()
 
         clear_canvas()
         image.draw(
