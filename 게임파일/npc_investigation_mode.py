@@ -44,6 +44,57 @@ BUILDING_BLOCKERS = (
     (348, 0, 532, 178),
     (550, 0, 800, 270),
 )
+BUILDING_ENTRIES = (
+    {
+        "key": "antique_shop",
+        "image": "indoor_antique_shop.png",
+        "door_x": 158,
+        "door_y": 286,
+        "obstacles": (
+            (45, 55, 230, 238),
+            (455, 55, 755, 305),
+            (125, 405, 300, 505),
+            (505, 405, 700, 505),
+        ),
+    },
+    {
+        "key": "noah_home",
+        "image": "indoor_noah_home.png",
+        "door_x": 435,
+        "door_y": 192,
+        "obstacles": (
+            (45, 55, 215, 345),
+            (325, 55, 480, 235),
+            (515, 55, 755, 275),
+            (480, 325, 700, 465),
+            (45, 375, 225, 505),
+            (710, 430, 760, 520),
+        ),
+    },
+    {
+        "key": "lucas_workshop",
+        "image": "indoor_lucas_workshop.png",
+        "door_x": 668,
+        "door_y": 286,
+        "obstacles": (
+            (45, 55, 200, 270),
+            (205, 55, 740, 205),
+            (210, 205, 690, 355),
+            (45, 325, 190, 505),
+            (605, 325, 755, 510),
+        ),
+    },
+)
+DOOR_INTERACTION_RADIUS_X = 42
+DOOR_INTERACTION_RADIUS_Y = 32
+INTERIOR_DOOR_X = 400
+INTERIOR_DOOR_FEET_Y = 520
+INTERIOR_DOOR_RADIUS_X = 48
+INTERIOR_DOOR_MIN_FEET_Y = 485
+INTERIOR_MIN_X = 38
+INTERIOR_MAX_X = CANVAS_WIDTH - 38
+INTERIOR_MIN_FEET_Y = 65
+INTERIOR_MAX_FEET_Y = 535
 PLAYER_MIN_X = 20
 PLAYER_MAX_X = CANVAS_WIDTH - 20
 PLAYER_MIN_FEET_Y = 72
@@ -72,6 +123,37 @@ def _can_stand_at(x, feet_y):
     return True
 
 
+def _find_building_door(x, feet_y):
+    for building in BUILDING_ENTRIES:
+        if (
+            abs(x - building["door_x"]) <= DOOR_INTERACTION_RADIUS_X
+            and abs(feet_y - building["door_y"])
+            <= DOOR_INTERACTION_RADIUS_Y
+        ):
+            return building
+    return None
+
+
+def _can_stand_inside(building, x, feet_y):
+    if not (
+        INTERIOR_MIN_X <= x <= INTERIOR_MAX_X
+        and INTERIOR_MIN_FEET_Y <= feet_y <= INTERIOR_MAX_FEET_Y
+    ):
+        return False
+
+    for left, top, right, bottom in building["obstacles"]:
+        if left <= x <= right and top <= feet_y <= bottom:
+            return False
+    return True
+
+
+def _near_interior_door(x, feet_y):
+    return (
+        abs(x - INTERIOR_DOOR_X) <= INTERIOR_DOOR_RADIUS_X
+        and feet_y >= INTERIOR_DOOR_MIN_FEET_Y
+    )
+
+
 def _draw_player(sprite, direction_row, frame_column, x, feet_y):
     frame_width = sprite.w // PLAYER_FRAME_COLUMNS
     frame_height = sprite.h // PLAYER_FRAME_ROWS
@@ -92,10 +174,113 @@ def _draw_player(sprite, direction_row, frame_column, x, feet_y):
     )
 
 
+def _run_interior(building, room_image, player_sprite, exit_button):
+    pressed_keys = set()
+    player_x = INTERIOR_DOOR_X
+    player_feet_y = INTERIOR_DOOR_FEET_Y
+    direction_row = 3  # Face into the room after entering through the door.
+    walk_elapsed = 0.0
+    previous_time = monotonic()
+
+    while True:
+        current_time = monotonic()
+        delta_time = min(current_time - previous_time, MAX_FRAME_DELTA)
+        previous_time = current_time
+
+        for event in get_events():
+            if event.type == SDL_QUIT:
+                return "exit"
+            if event.type == SDL_KEYDOWN:
+                if event.key == SDLK_ESCAPE:
+                    return "outside"
+                pressed_keys.add(event.key)
+            elif event.type == SDL_KEYUP:
+                pressed_keys.discard(event.key)
+            elif (
+                event.type == SDL_MOUSEBUTTONDOWN
+                and event.button == SDL_BUTTON_LEFT
+                and _contains_click(EXIT_BUTTON_REGION, event.x, event.y)
+            ):
+                return "title_ui"
+
+        if SDLK_DOWN in pressed_keys and _near_interior_door(
+            player_x, player_feet_y
+        ):
+            return "outside"
+
+        move_x = int(SDLK_RIGHT in pressed_keys) - int(
+            SDLK_LEFT in pressed_keys
+        )
+        move_y = int(SDLK_DOWN in pressed_keys) - int(
+            SDLK_UP in pressed_keys
+        )
+        moving = move_x != 0 or move_y != 0
+
+        if moving:
+            if abs(move_x) >= abs(move_y):
+                direction_row = 2 if move_x > 0 else 1
+            else:
+                direction_row = 0 if move_y > 0 else 3
+
+            previous_x = player_x
+            previous_feet_y = player_feet_y
+            length = (move_x * move_x + move_y * move_y) ** 0.5
+            step_x = move_x / length * PLAYER_SPEED * delta_time
+            step_y = move_y / length * PLAYER_SPEED * delta_time
+
+            next_x = player_x + step_x
+            if _can_stand_inside(building, next_x, player_feet_y):
+                player_x = next_x
+
+            next_feet_y = player_feet_y + step_y
+            if _can_stand_inside(building, player_x, next_feet_y):
+                player_feet_y = next_feet_y
+
+            moved = player_x != previous_x or player_feet_y != previous_feet_y
+            if moved:
+                walk_elapsed += delta_time
+                frame_column = int(walk_elapsed / WALK_FRAME_DURATION) % 4
+            else:
+                walk_elapsed = 0.0
+                frame_column = 0
+        else:
+            walk_elapsed = 0.0
+            frame_column = 0
+
+        clear_canvas()
+        room_image.draw(
+            CANVAS_WIDTH // 2,
+            CANVAS_HEIGHT // 2,
+            CANVAS_WIDTH,
+            CANVAS_HEIGHT,
+        )
+        _draw_player(
+            player_sprite,
+            direction_row,
+            frame_column,
+            player_x,
+            player_feet_y,
+        )
+        center_x, center_y, width, height = EXIT_BUTTON_REGION
+        exit_button.draw(center_x, center_y, width, height)
+        update_canvas()
+        delay(0.01)
+
+
 def run():
     map_image = load_image(
         str(Path(__file__).with_name("npc_investigation_map.png"))
     )
+    room_images = {}
+    for building in BUILDING_ENTRIES:
+        room_image = load_image(
+            str(Path(__file__).with_name(building["image"]))
+        )
+        if room_image.w != CANVAS_WIDTH or room_image.h != CANVAS_HEIGHT:
+            raise RuntimeError(
+                f"Interior background for {building['key']} must be 800x600"
+            )
+        room_images[building["key"]] = room_image
     player_sprite = load_image(
         str(Path(__file__).with_name("player_walk_animation_sprite.png"))
     )
@@ -146,6 +331,29 @@ def run():
                 )
             ):
                 return "title_ui"
+
+        building = (
+            _find_building_door(player_x, player_feet_y)
+            if SDLK_UP in pressed_keys
+            else None
+        )
+        if building is not None:
+            outside_position = (player_x, player_feet_y)
+            pressed_keys.clear()
+            result = _run_interior(
+                building,
+                room_images[building["key"]],
+                player_sprite,
+                exit_button,
+            )
+            if result != "outside":
+                return result
+
+            player_x, player_feet_y = outside_position
+            direction_row = 0
+            walk_elapsed = 0.0
+            previous_time = monotonic()
+            continue
 
         move_x = int(SDLK_RIGHT in pressed_keys) - int(
             SDLK_LEFT in pressed_keys
