@@ -69,13 +69,13 @@ def run():
                 if event.key == SDLK_ESCAPE:
                     return "exit"
                 if event.key == SDLK_SPACE:
-                    return "npc_investigation"
+                    return "evidence_summary"
             if (
                 event.type == SDL_MOUSEBUTTONDOWN
                 and event.button == SDL_BUTTON_LEFT
                 and _clicked_next_button(event.x, event.y)
             ):
-                return "npc_investigation"
+                return "evidence_summary"
 
         clear_canvas()
         image.draw(

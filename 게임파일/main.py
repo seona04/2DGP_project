@@ -1,4 +1,5 @@
 import TUK_logo_mode
+import evidence_summary_mode
 import game_story_mode
 import npc_investigation_mode
 import settings_mode
@@ -26,6 +27,8 @@ def main():
                 mode = game_story_mode.run()
             elif mode == "settings":
                 mode = settings_mode.run()
+            elif mode == "evidence_summary":
+                mode = evidence_summary_mode.run()
             elif mode == "npc_investigation":
                 mode = npc_investigation_mode.run()
             else:
