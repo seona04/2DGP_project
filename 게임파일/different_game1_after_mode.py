@@ -260,11 +260,18 @@ def _contains_click(region, mouse_x, mouse_y):
     return left <= mouse_x < right and top <= mouse_y < bottom
 
 
+def _marker_center(region_name):
+    center_x, center_y, _, _ = CLICK_REGIONS[region_name]
+    if region_name == "display_case":
+        center_y = OBJECT_CENTER_Y + 83
+    return center_x, center_y
+
+
 def _draw_click_markers(marker, marked_regions):
-    for name, region in CLICK_REGIONS.items():
+    for name in CLICK_REGIONS:
         if name not in marked_regions:
             continue
-        center_x, center_y, _, _ = region
+        center_x, center_y = _marker_center(name)
         marker.draw(
             center_x,
             center_y,
@@ -277,9 +284,7 @@ def _draw_hint_marker(marker, region_name, pulse_time):
     if region_name is None:
         return
 
-    center_x, center_y, _, _ = CLICK_REGIONS[region_name]
-    if region_name == "display_case":
-        center_y = OBJECT_CENTER_Y + 83
+    center_x, center_y = _marker_center(region_name)
     pulse = (1.0 + sin(pulse_time * 5.0)) / 2.0
     marker_size = HINT_MARKER_MIN_SIZE + (
         HINT_MARKER_MAX_SIZE - HINT_MARKER_MIN_SIZE
