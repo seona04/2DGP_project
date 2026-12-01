@@ -19,9 +19,10 @@ from pico2d import (
 CANVAS_WIDTH = 800
 CANVAS_HEIGHT = 600
 
-PAUSE_LABEL_REGION = (400, 420, 300, 91)
-RETURN_TITLE_REGION = (400, 315, 360, 78)
-QUIT_GAME_REGION = (400, 220, 360, 78)
+PAUSE_LABEL_REGION = (400, 500, 300, 91)
+RESUME_REGION = (400, 380, 420, 88)
+RESTART_REGION = (400, 280, 420, 88)
+RETURN_TITLE_REGION = (400, 180, 360, 78)
 
 
 def _contains_click(region, mouse_x, mouse_y):
@@ -45,11 +46,14 @@ def run(draw_background):
     assets = {
         "dim": load_image(str(Path(__file__).with_name("pause_dim.png"))),
         "label": load_image(str(Path(__file__).with_name("button_pause.png"))),
+        "resume": load_image(
+            str(Path(__file__).with_name("different_pause_resume_button.png"))
+        ),
+        "restart": load_image(
+            str(Path(__file__).with_name("different_pause_restart_button.png"))
+        ),
         "return_title": load_image(
             str(Path(__file__).with_name("pause_return_title.png"))
-        ),
-        "quit_game": load_image(
-            str(Path(__file__).with_name("pause_quit_game.png"))
         ),
     }
     for name, image in assets.items():
@@ -67,17 +71,19 @@ def run(draw_background):
             if event.type == SDL_MOUSEBUTTONDOWN:
                 if (
                     event.button == SDL_BUTTON_LEFT
-                    and _contains_click(
-                        RETURN_TITLE_REGION, event.x, event.y
-                    )
+                    and _contains_click(RESUME_REGION, event.x, event.y)
                 ):
-                    return "title_ui"
+                    return "resume"
                 if (
                     event.button == SDL_BUTTON_LEFT
-                    and _contains_click(QUIT_GAME_REGION, event.x, event.y)
+                    and _contains_click(RESTART_REGION, event.x, event.y)
                 ):
-                    return "exit"
-                return "resume"
+                    return "restart"
+                if (
+                    event.button == SDL_BUTTON_LEFT
+                    and _contains_click(RETURN_TITLE_REGION, event.x, event.y)
+                ):
+                    return "title_ui"
 
         draw_background()
         assets["dim"].draw(
@@ -88,9 +94,11 @@ def run(draw_background):
         )
         center_x, center_y, width, height = PAUSE_LABEL_REGION
         assets["label"].draw(center_x, center_y, width, height)
+        center_x, center_y, width, height = RESUME_REGION
+        assets["resume"].draw(center_x, center_y, width, height)
+        center_x, center_y, width, height = RESTART_REGION
+        assets["restart"].draw(center_x, center_y, width, height)
         center_x, center_y, width, height = RETURN_TITLE_REGION
         assets["return_title"].draw(center_x, center_y, width, height)
-        center_x, center_y, width, height = QUIT_GAME_REGION
-        assets["quit_game"].draw(center_x, center_y, width, height)
         update_canvas()
         delay(0.01)

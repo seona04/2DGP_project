@@ -3,6 +3,7 @@
 from pathlib import Path
 from time import monotonic
 
+import suspect_arrest_music
 from pico2d import (
     SDL_BLENDMODE_BLEND,
     SDL_BUTTON_LEFT,
@@ -43,6 +44,16 @@ SUSPECT_BUTTONS = (
 BUTTON_DRAW_SIZE = (220, 78)
 BUTTON_HOVER_DRAW_SIZE = (238, 84)
 PROFILE_DRAW_SIZE = (720, 360)
+# The names are part of the profile images. Each tuple stores the source
+# rectangle containing that name and a blank patch from the same name plaque.
+PROFILE_NAME_CLIPS = (
+    (339, 78, 458),
+    (339, 78, 458),
+    (339, 54, 480),
+)
+PROFILE_NAME_CLIP_TOP = 68
+PROFILE_NAME_CLIP_HEIGHT = 25
+PROFILE_NAME_CENTER_X = 446
 SELECT_BUTTON_REGION = (615, 197, 108, 40)
 SELECT_BUTTON_DRAW_SIZE = (100, 36)
 SELECT_BUTTON_HOVER_SIZE = (108, 40)
@@ -72,7 +83,52 @@ def _contains_region(region, mouse_x, mouse_y):
     return left <= mouse_x < right and top <= mouse_y < bottom
 
 
+def _draw_profile(image, profile_index):
+    draw_width, draw_height = PROFILE_DRAW_SIZE
+    draw_left = CANVAS_WIDTH / 2 - draw_width / 2
+    draw_bottom = CANVAS_HEIGHT / 2 - draw_height / 2
+    scale_x = draw_width / image.w
+    scale_y = draw_height / image.h
+    name_x, name_width, blank_x = PROFILE_NAME_CLIPS[profile_index]
+    name_center_x = name_x + name_width / 2
+    source_y = image.h - PROFILE_NAME_CLIP_TOP - PROFILE_NAME_CLIP_HEIGHT
+
+    image.draw(CANVAS_WIDTH // 2, CANVAS_HEIGHT // 2, draw_width, draw_height)
+
+    # Cover the baked-in, left-aligned name with a clean patch from its plaque.
+    image.clip_draw(
+        blank_x,
+        source_y,
+        name_width,
+        PROFILE_NAME_CLIP_HEIGHT,
+        draw_left + name_center_x * scale_x,
+        draw_bottom + (source_y + PROFILE_NAME_CLIP_HEIGHT / 2) * scale_y,
+        name_width * scale_x,
+        PROFILE_NAME_CLIP_HEIGHT * scale_y,
+    )
+
+    # Reuse the original lettering and move it to the plaque's center.
+    image.clip_draw(
+        name_x,
+        source_y,
+        name_width,
+        PROFILE_NAME_CLIP_HEIGHT,
+        draw_left + PROFILE_NAME_CENTER_X * scale_x,
+        draw_bottom + (source_y + PROFILE_NAME_CLIP_HEIGHT / 2) * scale_y,
+        name_width * scale_x,
+        PROFILE_NAME_CLIP_HEIGHT * scale_y,
+    )
+
+
 def run():
+    suspect_arrest_music.start()
+    try:
+        return _run_suspect_arrest()
+    finally:
+        suspect_arrest_music.stop()
+
+
+def _run_suspect_arrest():
     global SELECTED_SUSPECT_ID
 
     asset_dir = Path(__file__).resolve().parent
@@ -165,12 +221,8 @@ def run():
         )
 
         if active_profile_index is not None:
-            profile_width, profile_height = PROFILE_DRAW_SIZE
-            profile_images[active_profile_index].draw(
-                CANVAS_WIDTH // 2,
-                CANVAS_HEIGHT // 2,
-                profile_width,
-                profile_height,
+            _draw_profile(
+                profile_images[active_profile_index], active_profile_index
             )
             button_width, button_height = (
                 SELECT_BUTTON_HOVER_SIZE

@@ -15,6 +15,7 @@ from pico2d import (
     load_image,
     update_canvas,
 )
+import title_music
 
 
 CANVAS_WIDTH = 800
@@ -121,12 +122,15 @@ def transition_from_title(previous_title):
 
 def run():
     title, buttons = _load_images()
+    title_music.start()
 
     while True:
         for event in get_events():
             if event.type == SDL_QUIT:
+                title_music.stop()
                 return "exit"
             elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
+                title_music.stop()
                 return "exit"
             elif (
                 event.type == SDL_MOUSEBUTTONDOWN
@@ -134,6 +138,7 @@ def run():
             ):
                 mode = _button_mode_at(event.x, event.y)
                 if mode is not None:
+                    title_music.stop()
                     return mode
 
         clear_canvas()

@@ -3,6 +3,7 @@
 from pathlib import Path
 from time import monotonic
 
+import story_music
 from pico2d import (
     SDL_BLENDMODE_BLEND,
     SDL_BUTTON_LEFT,
@@ -43,6 +44,14 @@ def _enable_alpha(image, label):
 
 
 def run():
+    story_music.start()
+    try:
+        return _run_explanation()
+    finally:
+        story_music.stop()
+
+
+def _run_explanation():
     asset_dir = Path(__file__).resolve().parent
     scenes = []
     for scene_file, dialogue_file in SCENES:

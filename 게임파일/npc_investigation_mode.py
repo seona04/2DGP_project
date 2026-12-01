@@ -5,6 +5,9 @@ from time import monotonic
 import indoor_antique_shop_mode
 import indoor_lucas_workshop_mode
 import indoor_noah_home_mode
+import building_door_sound
+import investigation_music
+import item_use_sound
 from npc_dialogues import NPC_DIALOGUES
 from pico2d import (
     SDL_BLENDMODE_BLEND,
@@ -385,6 +388,7 @@ def _open_npc_dialogue(npc_id, state):
         if state["first_questions"] <= 0:
             if state["token_armed"] and state["token_count"] > 0:
                 state["token_count"] -= 1
+                item_use_sound.play()
                 state["extra_questions"] += EXTRA_QUESTION_OPPORTUNITIES_PER_TOKEN
                 state["extra_questions"] -= 1
                 source = "extra"
@@ -408,6 +412,7 @@ def _open_npc_dialogue(npc_id, state):
             state["token_armed"] = False
             return None, "사용할 수사 토큰이 없습니다."
         state["token_count"] -= 1
+        item_use_sound.play()
         state["extra_questions"] += EXTRA_QUESTION_OPPORTUNITIES_PER_TOKEN
         state["token_armed"] = False
 
@@ -1092,6 +1097,14 @@ def _load_assets():
 
 
 def run(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
+    investigation_music.start()
+    try:
+        return _run_investigation(initial_token_count)
+    finally:
+        investigation_music.stop()
+
+
+def _run_investigation(initial_token_count):
     intro_result = _show_investigation_intros()
     if intro_result == "exit":
         return "exit"
@@ -1152,6 +1165,7 @@ def run(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
         if building is not None:
             outside_position = (player_x, player_feet_y)
             pressed_keys.clear()
+            building_door_sound.play()
             interior_mode = INTERIOR_MODES[building["key"]]
             result = interior_mode.run(
                 _run_interior,
@@ -1174,6 +1188,7 @@ def run(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
             if result != "outside":
                 return result
 
+            building_door_sound.play()
             player_x, player_feet_y = outside_position
             direction_row = 0
             walk_elapsed = 0.0

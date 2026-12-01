@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import different_rule_mode
+import story_music
 import story1_mode
 import story2_mode
 import story3_mode
@@ -25,17 +26,25 @@ def _image_number(story_module):
 
 
 def run():
-    for story_module in sorted(STORY_MODULES, key=_image_number):
-        result = story_module.run()
-        if result == "exit":
-            return result
-        if result == "title_ui":
-            return result
-        if result == "skip":
-            return different_rule_mode.run()
-        if result != "next":
-            raise RuntimeError(
-                f"Unexpected result from {story_module.__name__}: {result}"
-            )
+    story_music.start()
+    try:
+        for story_module in sorted(STORY_MODULES, key=_image_number):
+            result = story_module.run()
+            if result == "exit":
+                return result
+            if result == "title_ui":
+                return result
+            if result == "restart":
+                return "game_story"
+            if result == "skip":
+                story_music.stop()
+                return different_rule_mode.run()
+            if result != "next":
+                raise RuntimeError(
+                    f"Unexpected result from {story_module.__name__}: {result}"
+                )
 
-    return different_rule_mode.run()
+        story_music.stop()
+        return different_rule_mode.run()
+    finally:
+        story_music.stop()

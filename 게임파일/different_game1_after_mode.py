@@ -2,6 +2,10 @@ from math import sin
 from pathlib import Path
 from time import monotonic
 
+import evidence_music
+import difference_found_sound
+import item_use_sound
+
 from pico2d import (
     SDL_BUTTON_LEFT,
     SDL_BLENDMODE_BLEND,
@@ -419,6 +423,14 @@ def _draw_button(button, region):
 
 
 def run():
+    evidence_music.start()
+    try:
+        return _run_evidence_game()
+    finally:
+        evidence_music.stop()
+
+
+def _run_evidence_game():
     global LAST_RESULT
 
     LAST_RESULT = None
@@ -561,6 +573,7 @@ def run():
                     if _contains_click(
                         PAUSE_RESUME_BUTTON_REGION, event.x, event.y
                     ):
+                        evidence_music.resume()
                         paused = False
                         previous_frame_time = monotonic()
                     elif _contains_click(
@@ -601,6 +614,7 @@ def run():
 
                 if _contains_click(PAUSE_BUTTON_REGION, event.x, event.y):
                     paused = True
+                    evidence_music.pause()
                     previous_frame_time = monotonic()
                     continue
 
@@ -608,6 +622,7 @@ def run():
                     if item_counts["timer"] > 0:
                         time_limit_frames += ITEM_TIME_BONUS_FRAMES
                         item_counts["timer"] -= 1
+                        item_use_sound.play()
                     continue
 
                 if _contains_click(item_regions[0], event.x, event.y):
@@ -618,6 +633,7 @@ def run():
                         if eligible_targets:
                             hinted_region = eligible_targets[0]
                             item_counts["hint"] -= 1
+                            item_use_sound.play()
                     continue
 
                 matching_regions = [
@@ -633,6 +649,7 @@ def run():
                         key=lambda item: item[1][2] * item[1][3],
                     )
                     marked_regions.add(name)
+                    difference_found_sound.play()
                     if name == hinted_region:
                         hinted_region = None
                     if len(marked_regions) == len(CLICK_REGIONS):

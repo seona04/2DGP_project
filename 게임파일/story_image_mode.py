@@ -2,6 +2,7 @@ from pathlib import Path
 from time import monotonic
 
 import pause_mode
+import story_music
 from pico2d import (
     SDL_BLENDMODE_BLEND,
     SDL_BUTTON_LEFT,
@@ -166,12 +167,17 @@ def run_image(image_file, dialogue_file=None):
                     (monotonic() - dialogue_fade_start) / DIALOGUE_FADE_DURATION,
                     1.0,
                 )
+                pause_started = monotonic()
+                story_music.pause()
                 result = pause_mode.run(
                     lambda: _draw_scene(image, overlays, dialogue_opacity)
                 )
-                if result in ("exit", "title_ui"):
+                if result == "resume":
+                    story_music.resume()
+                    dialogue_fade_start += monotonic() - pause_started
+                elif result in ("exit", "title_ui", "restart"):
                     return result
-                if result != "resume":
+                else:
                     raise RuntimeError(f"Unexpected result from pause mode: {result}")
             elif event.type == SDL_MOUSEBUTTONDOWN:
                 if (
