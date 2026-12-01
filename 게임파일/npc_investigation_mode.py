@@ -1,6 +1,11 @@
+from math import hypot
 from pathlib import Path
 from time import monotonic
 
+import indoor_antique_shop_mode
+import indoor_lucas_workshop_mode
+import indoor_noah_home_mode
+from npc_dialogues import NPC_DIALOGUES
 from pico2d import (
     SDL_BLENDMODE_BLEND,
     SDL_BUTTON_LEFT,
@@ -9,14 +14,15 @@ from pico2d import (
     SDL_MOUSEBUTTONDOWN,
     SDL_QUIT,
     SDL_SetTextureBlendMode,
-    SDLK_DOWN,
     SDLK_ESCAPE,
-    SDLK_LEFT,
-    SDLK_RIGHT,
-    SDLK_UP,
+    SDLK_a,
+    SDLK_d,
+    SDLK_s,
+    SDLK_w,
     clear_canvas,
     delay,
     get_events,
+    load_font,
     load_image,
     update_canvas,
 )
@@ -25,66 +31,64 @@ from pico2d import (
 CANVAS_WIDTH = 800
 CANVAS_HEIGHT = 600
 
-EXIT_BUTTON_REGION = (700, 55, 160, 34)
+TOKEN_ITEM_REGION = (72, 562, 112, 56)
+TOKEN_BUTTON_REGION = TOKEN_ITEM_REGION
+TOKEN_ICON_CENTER = (55, 562)
+TOKEN_COUNT_CENTER = (113, 562)
+DIALOGUE_CHOICE_REGIONS = (
+    (485, 92, 560, 36),
+    (485, 49, 560, 36),
+)
+DIALOGUE_FINISH_REGION = (645, 49, 220, 36)
 
 PLAYER_FRAME_COLUMNS = 4
 PLAYER_FRAME_ROWS = 4
 PLAYER_DRAW_WIDTH = 64
 PLAYER_DRAW_HEIGHT = 80
-# The character's feet sit about 30 pixels below the center of the drawn cell.
 PLAYER_FOOT_OFFSET = 30
 PLAYER_SPEED = 150.0
 WALK_FRAME_DURATION = 0.12
 MAX_FRAME_DELTA = 0.05
 
+NPC_FRAME_WIDTH = 94
+NPC_GROUP_WIDTH = 188
+NPC_IDLE_SOURCE_X = 230
+NPC_TALK_SOURCE_X = NPC_IDLE_SOURCE_X + NPC_GROUP_WIDTH * 3
+NPC_FRAME_TOP = 78
+NPC_FRAME_HEIGHT = 170
+NPC_DRAW_WIDTH = 54
+NPC_DRAW_HEIGHT = 84
+NPC_FOOT_OFFSET = 28
+NPC_INTERACTION_RADIUS = 108.0
+
+# One first conversation is available for each of the four suspects. The
+# planning document defines one statement token as four extra conversations;
+# the starting token count was not specified, so this prototype begins with one.
+INITIAL_FIRST_QUESTION_OPPORTUNITIES = len(NPC_DIALOGUES)
+INITIAL_INVESTIGATION_TOKEN_COUNT = 4
+EXTRA_QUESTION_OPPORTUNITIES_PER_TOKEN = 4
+STATUS_MESSAGE_SECONDS = 2.8
+
 # Screen-space rectangles for the three building footprints in the map image.
-# The roads in front of their doors remain walkable so the player can approach.
 BUILDING_BLOCKERS = (
     (0, 0, 290, 270),
     (348, 0, 532, 178),
     (550, 0, 800, 270),
 )
-BUILDING_ENTRIES = (
-    {
-        "key": "antique_shop",
-        "image": "indoor_antique_shop.png",
-        "door_x": 158,
-        "door_y": 286,
-        "obstacles": (
-            (45, 55, 230, 238),
-            (455, 55, 755, 305),
-            (125, 405, 300, 505),
-            (505, 405, 700, 505),
-        ),
-    },
-    {
-        "key": "noah_home",
-        "image": "indoor_noah_home.png",
-        "door_x": 435,
-        "door_y": 192,
-        "obstacles": (
-            (45, 55, 215, 345),
-            (325, 55, 480, 235),
-            (515, 55, 755, 275),
-            (480, 325, 700, 465),
-            (45, 375, 225, 505),
-            (710, 430, 760, 520),
-        ),
-    },
-    {
-        "key": "lucas_workshop",
-        "image": "indoor_lucas_workshop.png",
-        "door_x": 668,
-        "door_y": 286,
-        "obstacles": (
-            (45, 55, 200, 270),
-            (205, 55, 740, 205),
-            (210, 205, 690, 355),
-            (45, 325, 190, 505),
-            (605, 325, 755, 510),
-        ),
-    },
+INTERIOR_MODES = {
+    indoor_antique_shop_mode.BUILDING["key"]: indoor_antique_shop_mode,
+    indoor_noah_home_mode.BUILDING["key"]: indoor_noah_home_mode,
+    indoor_lucas_workshop_mode.BUILDING["key"]: indoor_lucas_workshop_mode,
+}
+BUILDING_ENTRIES = tuple(
+    mode.BUILDING
+    for mode in (
+        indoor_antique_shop_mode,
+        indoor_noah_home_mode,
+        indoor_lucas_workshop_mode,
+    )
 )
+
 DOOR_INTERACTION_RADIUS_X = 42
 DOOR_INTERACTION_RADIUS_Y = 32
 INTERIOR_DOOR_X = 400
@@ -127,8 +131,7 @@ def _find_building_door(x, feet_y):
     for building in BUILDING_ENTRIES:
         if (
             abs(x - building["door_x"]) <= DOOR_INTERACTION_RADIUS_X
-            and abs(feet_y - building["door_y"])
-            <= DOOR_INTERACTION_RADIUS_Y
+            and abs(feet_y - building["door_y"]) <= DOOR_INTERACTION_RADIUS_Y
         ):
             return building
     return None
@@ -158,8 +161,7 @@ def _draw_player(sprite, direction_row, frame_column, x, feet_y):
     frame_width = sprite.w // PLAYER_FRAME_COLUMNS
     frame_height = sprite.h // PLAYER_FRAME_ROWS
     frame_left = frame_column * frame_width
-    row_from_top = direction_row
-    frame_bottom = sprite.h - (row_from_top + 1) * frame_height
+    frame_bottom = sprite.h - (direction_row + 1) * frame_height
     draw_center_y = CANVAS_HEIGHT - feet_y + PLAYER_FOOT_OFFSET
 
     sprite.clip_draw(
@@ -174,77 +176,488 @@ def _draw_player(sprite, direction_row, frame_column, x, feet_y):
     )
 
 
-def _run_interior(building, room_image, player_sprite, exit_button):
+def _draw_npc(sprite, npc, x, feet_y, talking, animation_time):
+    frame_column = int(animation_time / 0.45) % 2
+    source_x = NPC_TALK_SOURCE_X if talking else NPC_IDLE_SOURCE_X
+    frame_left = source_x + frame_column * NPC_FRAME_WIDTH
+    frame_top = npc["sheet_row"] * 256 + NPC_FRAME_TOP
+    frame_bottom = sprite.h - frame_top - NPC_FRAME_HEIGHT
+    draw_center_y = CANVAS_HEIGHT - feet_y + NPC_FOOT_OFFSET
+    sprite.clip_draw(
+        frame_left,
+        frame_bottom,
+        NPC_FRAME_WIDTH,
+        NPC_FRAME_HEIGHT,
+        x,
+        draw_center_y,
+        NPC_DRAW_WIDTH,
+        NPC_DRAW_HEIGHT,
+    )
+
+
+def _find_clicked_npc(building, mouse_x, mouse_y):
+    for location in building["npcs"]:
+        npc = NPC_DIALOGUES[location["id"]]
+        left = location["x"] - NPC_DRAW_WIDTH / 2
+        right = location["x"] + NPC_DRAW_WIDTH / 2
+        top = location["feet_y"] - 72
+        bottom = location["feet_y"] + 12
+        if left <= mouse_x < right and top <= mouse_y < bottom:
+            return location, npc
+    return None, None
+
+
+def _wrap_text(text, max_characters=34):
+    lines = []
+    for paragraph in text.splitlines() or [text]:
+        remaining = paragraph.strip()
+        if not remaining:
+            lines.append("")
+            continue
+        while len(remaining) > max_characters:
+            split_at = remaining.rfind(" ", 0, max_characters + 1)
+            if split_at <= 0:
+                split_at = max_characters
+            lines.append(remaining[:split_at].strip())
+            remaining = remaining[split_at:].strip()
+        lines.append(remaining)
+    return lines
+
+
+def _draw_font_line(font, x, y, text, color=(255, 235, 191)):
+    try:
+        font.draw(x + 1, y - 1, text, (18, 13, 22))
+        font.draw(x, y, text, color)
+    except TypeError:
+        font.draw(x, y, text)
+
+
+def _draw_centered_font_line(font, center_x, y, text, font_size, color):
+    text_width = sum(
+        font_size * (0.55 if character.isspace() else 1)
+        for character in text
+    )
+    _draw_font_line(font, center_x - text_width / 2, y, text, color)
+
+
+def _new_investigation_state(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
+    return {
+        "token_count": max(0, int(initial_token_count)),
+        "token_armed": False,
+        "first_questions": INITIAL_FIRST_QUESTION_OPPORTUNITIES,
+        "extra_questions": 0,
+        "progress": {
+            npc_id: {"visited": False, "asked": set()}
+            for npc_id in NPC_DIALOGUES
+        },
+    }
+
+
+def _available_questions(npc, progress):
+    return [
+        (index, question)
+        for index, question in enumerate(npc["questions"])
+        if index not in progress["asked"]
+    ]
+
+
+def _open_npc_dialogue(npc_id, state):
+    npc = NPC_DIALOGUES[npc_id]
+    progress = state["progress"][npc_id]
+    remaining_questions = _available_questions(npc, progress)
+    if not remaining_questions:
+        return None, f"{npc['name']}에게 더 물어볼 내용은 없습니다."
+
+    if not progress["visited"]:
+        if state["first_questions"] <= 0:
+            if state["token_armed"] and state["token_count"] > 0:
+                state["token_count"] -= 1
+                state["extra_questions"] += EXTRA_QUESTION_OPPORTUNITIES_PER_TOKEN
+                state["extra_questions"] -= 1
+                source = "extra"
+            else:
+                return None, "첫 대화 기회가 부족합니다. 수사 토큰을 준비하세요."
+        else:
+            state["first_questions"] -= 1
+            source = "first"
+
+        if state["token_armed"]:
+            state["token_armed"] = False
+        return {
+            "npc_id": npc_id,
+            "phase": "greeting",
+            "source": source,
+            "text": npc["greeting"],
+        }, None
+
+    if state["token_armed"]:
+        if state["token_count"] <= 0:
+            state["token_armed"] = False
+            return None, "사용할 수사 토큰이 없습니다."
+        state["token_count"] -= 1
+        state["extra_questions"] += EXTRA_QUESTION_OPPORTUNITIES_PER_TOKEN
+        state["token_armed"] = False
+
+    if state["extra_questions"] <= 0:
+        if state["token_count"] > 0:
+            return None, "다른 질문을 하려면 먼저 수사 토큰을 클릭하세요."
+        return None, "남은 질문 기회가 없습니다."
+
+    state["extra_questions"] -= 1
+    return {
+        "npc_id": npc_id,
+        "phase": "questions",
+        "source": "extra",
+        "text": "다시 질문할 수 있습니다. 무엇을 더 확인하고 싶으신가요?",
+    }, None
+
+
+def _refund_unanswered_dialogue(dialogue, state):
+    if dialogue["source"] == "first":
+        state["first_questions"] += 1
+    else:
+        state["extra_questions"] += 1
+
+
+def _dialogue_choices(dialogue, state):
+    npc = NPC_DIALOGUES[dialogue["npc_id"]]
+    progress = state["progress"][dialogue["npc_id"]]
+
+    if dialogue["phase"] == "answer":
+        return []
+    if dialogue["phase"] == "greeting":
+        return [
+            ("계속해서 이야기를 듣는다", "continue"),
+            ("대화를 취소한다", "cancel"),
+        ]
+    if dialogue["phase"] in ("intro", "questions"):
+        choices = [
+            (question["label"], ("question", index))
+            for index, question in _available_questions(npc, progress)
+        ]
+        while len(choices) < 2:
+            choices.append(("대화를 마친다", "cancel"))
+        return choices[:2]
+    return []
+
+
+def _draw_dialogue(
+    dialogue_ui,
+    finish_dialogue_ui,
+    portrait_background,
+    noah_portrait,
+    npc_sprite,
+    font,
+    small_font,
+    dialogue,
+    state,
+):
+    npc = NPC_DIALOGUES[dialogue["npc_id"]]
+    portrait_fill_width = 157 if npc["sheet_row"] == 3 else 145
+    portrait_fill_height = 202 if npc["sheet_row"] == 3 else 190
+    portrait_background.draw(
+        102, 250, portrait_fill_width, portrait_fill_height
+    )
+    active_dialogue_ui = (
+        finish_dialogue_ui
+        if dialogue["phase"] == "answer"
+        else dialogue_ui
+    )
+    active_dialogue_ui.draw(
+        CANVAS_WIDTH // 2,
+        CANVAS_HEIGHT // 2,
+        CANVAS_WIDTH,
+        CANVAS_HEIGHT,
+    )
+
+    if npc["sheet_row"] == 3:
+        noah_portrait.clip_draw(
+            206,
+            116,
+            757,
+            1034,
+            102,
+            250,
+            145,
+            190,
+        )
+    else:
+        portrait_top = 18 + npc["sheet_row"] * 256
+        portrait_height = 185
+        portrait_bottom = npc_sprite.h - portrait_top - portrait_height
+        npc_sprite.clip_draw(
+            18,
+            portrait_bottom,
+            180,
+            portrait_height,
+            102,
+            250,
+            145,
+            190,
+        )
+    _draw_centered_font_line(
+        font, 103, 132, npc["name"], 17, (255, 225, 156)
+    )
+    _draw_centered_font_line(
+        small_font, 103, 119, npc["role"], 12, (240, 220, 191)
+    )
+
+    for line_number, line in enumerate(
+        _wrap_text(dialogue["text"], max_characters=30)[:4]
+    ):
+        _draw_font_line(font, 205, 187 - line_number * 22, line)
+
+    if dialogue["phase"] == "answer":
+        _draw_centered_font_line(
+            font,
+            DIALOGUE_FINISH_REGION[0],
+            43,
+            "클릭하여 대화 마치기",
+            17,
+            (255, 238, 204),
+        )
+    else:
+        choices = _dialogue_choices(dialogue, state)
+        for index, (label, _action) in enumerate(choices):
+            _draw_font_line(
+                font,
+                210,
+                86 - index * 42,
+                f"{index + 1}. {label}",
+                (255, 238, 204),
+            )
+
+
+def _draw_investigation_hud(
+    font, token_icon, count_digits, state, status_message
+):
+    token_icon.clip_draw(
+        333,
+        222,
+        863,
+        487,
+        TOKEN_ICON_CENTER[0],
+        TOKEN_ICON_CENTER[1],
+        76,
+        43,
+    )
+    count = state["token_count"]
+    if count <= 2:
+        frame_width = count_digits.w // 3
+        count_digits.clip_draw(
+            max(count, 0) * frame_width,
+            0,
+            frame_width,
+            count_digits.h,
+            TOKEN_COUNT_CENTER[0],
+            TOKEN_COUNT_CENTER[1],
+            14,
+            17,
+        )
+    else:
+        _draw_centered_font_line(
+            font,
+            TOKEN_COUNT_CENTER[0],
+            554,
+            str(count),
+            17,
+            (255, 229, 174),
+        )
+    if status_message:
+        _draw_font_line(font, 220, 500, status_message, (255, 232, 172))
+
+
+def _choose_dialogue_option(dialogue, state, choice_index):
+    choices = _dialogue_choices(dialogue, state)
+    if not 0 <= choice_index < len(choices):
+        return dialogue, None
+
+    _label, action = choices[choice_index]
+    if action == "continue":
+        npc = NPC_DIALOGUES[dialogue["npc_id"]]
+        dialogue["phase"] = "intro"
+        dialogue["text"] = npc["opening"]
+        return dialogue, None
+    if action == "cancel":
+        _refund_unanswered_dialogue(dialogue, state)
+        return None, "대화를 마쳤습니다."
+    if action == "close":
+        return None, None
+
+    action_type, question_index = action
+    if action_type == "question":
+        npc = NPC_DIALOGUES[dialogue["npc_id"]]
+        state["progress"][dialogue["npc_id"]]["visited"] = True
+        state["progress"][dialogue["npc_id"]]["asked"].add(question_index)
+        dialogue["phase"] = "answer"
+        dialogue["text"] = npc["questions"][question_index]["answer"]
+    return dialogue, None
+
+
+def _load_korean_font(size=17):
+    candidates = (
+        Path(__file__).with_name("malgun.ttf"),
+        Path("C:/Windows/Fonts/malgun.ttf"),
+        Path("C:/Windows/Fonts/NanumGothic.ttf"),
+        Path("/usr/share/fonts/truetype/nanum/NanumGothic.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"),
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return load_font(str(candidate), size)
+    raise FileNotFoundError(
+        "한국어 대사 표시용 글꼴을 찾지 못했습니다. "
+        "Windows에서는 맑은 고딕(malgun.ttf)을 설치해 주세요."
+    )
+
+
+def _run_interior(
+    building,
+    room_image,
+    player_sprite,
+    npc_sprite,
+    dialogue_ui,
+    finish_dialogue_ui,
+    portrait_background,
+    noah_portrait,
+    token_icon,
+    count_digits,
+    font,
+    small_font,
+    state,
+):
     pressed_keys = set()
     player_x = INTERIOR_DOOR_X
     player_feet_y = INTERIOR_DOOR_FEET_Y
-    direction_row = 3  # Face into the room after entering through the door.
+    direction_row = 3
     walk_elapsed = 0.0
     previous_time = monotonic()
+    dialogue = None
+    status_message = None
+    status_until = 0.0
 
     while True:
         current_time = monotonic()
         delta_time = min(current_time - previous_time, MAX_FRAME_DELTA)
         previous_time = current_time
+        if current_time >= status_until:
+            status_message = None
 
         for event in get_events():
             if event.type == SDL_QUIT:
                 return "exit"
             if event.type == SDL_KEYDOWN:
                 if event.key == SDLK_ESCAPE:
-                    return "outside"
-                pressed_keys.add(event.key)
+                    if dialogue is not None:
+                        if dialogue["phase"] != "answer":
+                            _refund_unanswered_dialogue(dialogue, state)
+                        dialogue = None
+                    else:
+                        return "outside"
+                    pressed_keys.clear()
+                elif dialogue is None:
+                    pressed_keys.add(event.key)
             elif event.type == SDL_KEYUP:
                 pressed_keys.discard(event.key)
             elif (
                 event.type == SDL_MOUSEBUTTONDOWN
                 and event.button == SDL_BUTTON_LEFT
-                and _contains_click(EXIT_BUTTON_REGION, event.x, event.y)
             ):
-                return "title_ui"
+                if dialogue is not None:
+                    if dialogue["phase"] == "answer":
+                        if _contains_click(
+                            DIALOGUE_FINISH_REGION, event.x, event.y
+                        ):
+                            dialogue = None
+                    else:
+                        for choice_index, region in enumerate(
+                            DIALOGUE_CHOICE_REGIONS
+                        ):
+                            if _contains_click(region, event.x, event.y):
+                                dialogue, message = _choose_dialogue_option(
+                                    dialogue, state, choice_index
+                                )
+                                if message:
+                                    status_message = message
+                                    status_until = monotonic() + STATUS_MESSAGE_SECONDS
+                                pressed_keys.clear()
+                                break
+                    continue
 
-        if SDLK_DOWN in pressed_keys and _near_interior_door(
-            player_x, player_feet_y
-        ):
-            return "outside"
+                if _contains_click(TOKEN_BUTTON_REGION, event.x, event.y):
+                    if state["token_count"] <= 0:
+                        status_message = "보유한 수사 토큰이 없습니다."
+                    else:
+                        state["token_armed"] = not state["token_armed"]
+                        status_message = (
+                            "재질문할 NPC를 클릭하세요."
+                            if state["token_armed"]
+                            else "수사 토큰 사용 준비를 취소했습니다."
+                        )
+                    status_until = monotonic() + STATUS_MESSAGE_SECONDS
+                    continue
 
-        move_x = int(SDLK_RIGHT in pressed_keys) - int(
-            SDLK_LEFT in pressed_keys
-        )
-        move_y = int(SDLK_DOWN in pressed_keys) - int(
-            SDLK_UP in pressed_keys
-        )
-        moving = move_x != 0 or move_y != 0
+                location, npc = _find_clicked_npc(
+                    building, event.x, event.y
+                )
+                if location is not None:
+                    distance = hypot(
+                        player_x - location["x"],
+                        player_feet_y - location["feet_y"],
+                    )
+                    if distance > NPC_INTERACTION_RADIUS:
+                        status_message = "NPC 앞으로 가까이 이동하세요."
+                        status_until = monotonic() + STATUS_MESSAGE_SECONDS
+                        continue
+                    dialogue, message = _open_npc_dialogue(
+                        location["id"], state
+                    )
+                    if message:
+                        status_message = message
+                        status_until = monotonic() + STATUS_MESSAGE_SECONDS
+                    pressed_keys.clear()
 
-        if moving:
-            if abs(move_x) >= abs(move_y):
-                direction_row = 2 if move_x > 0 else 1
-            else:
-                direction_row = 0 if move_y > 0 else 3
+        if dialogue is None:
+            if SDLK_s in pressed_keys and _near_interior_door(
+                player_x, player_feet_y
+            ):
+                return "outside"
 
-            previous_x = player_x
-            previous_feet_y = player_feet_y
-            length = (move_x * move_x + move_y * move_y) ** 0.5
-            step_x = move_x / length * PLAYER_SPEED * delta_time
-            step_y = move_y / length * PLAYER_SPEED * delta_time
+            move_x = int(SDLK_d in pressed_keys) - int(SDLK_a in pressed_keys)
+            move_y = int(SDLK_s in pressed_keys) - int(SDLK_w in pressed_keys)
+            moving = move_x != 0 or move_y != 0
 
-            next_x = player_x + step_x
-            if _can_stand_inside(building, next_x, player_feet_y):
-                player_x = next_x
+            if moving:
+                if abs(move_x) >= abs(move_y):
+                    direction_row = 2 if move_x > 0 else 1
+                else:
+                    direction_row = 0 if move_y > 0 else 3
 
-            next_feet_y = player_feet_y + step_y
-            if _can_stand_inside(building, player_x, next_feet_y):
-                player_feet_y = next_feet_y
+                previous_x = player_x
+                previous_feet_y = player_feet_y
+                length = (move_x * move_x + move_y * move_y) ** 0.5
+                step_x = move_x / length * PLAYER_SPEED * delta_time
+                step_y = move_y / length * PLAYER_SPEED * delta_time
 
-            moved = player_x != previous_x or player_feet_y != previous_feet_y
-            if moved:
-                walk_elapsed += delta_time
-                frame_column = int(walk_elapsed / WALK_FRAME_DURATION) % 4
+                next_x = player_x + step_x
+                if _can_stand_inside(building, next_x, player_feet_y):
+                    player_x = next_x
+
+                next_feet_y = player_feet_y + step_y
+                if _can_stand_inside(building, player_x, next_feet_y):
+                    player_feet_y = next_feet_y
+
+                moved = player_x != previous_x or player_feet_y != previous_feet_y
+                if moved:
+                    walk_elapsed += delta_time
+                    frame_column = int(walk_elapsed / WALK_FRAME_DURATION) % 4
+                else:
+                    walk_elapsed = 0.0
+                    frame_column = 0
             else:
                 walk_elapsed = 0.0
                 frame_column = 0
         else:
-            walk_elapsed = 0.0
             frame_column = 0
 
         clear_canvas()
@@ -254,6 +667,24 @@ def _run_interior(building, room_image, player_sprite, exit_button):
             CANVAS_WIDTH,
             CANVAS_HEIGHT,
         )
+
+        room_npcs = [
+            (location, NPC_DIALOGUES[location["id"]])
+            for location in building["npcs"]
+        ]
+        for location, npc in sorted(
+            room_npcs, key=lambda entry: entry[0]["feet_y"]
+        ):
+            if location["feet_y"] <= player_feet_y:
+                _draw_npc(
+                    npc_sprite,
+                    npc,
+                    location["x"],
+                    location["feet_y"],
+                    dialogue is not None
+                    and dialogue["npc_id"] == location["id"],
+                    current_time,
+                )
         _draw_player(
             player_sprite,
             direction_row,
@@ -261,51 +692,118 @@ def _run_interior(building, room_image, player_sprite, exit_button):
             player_x,
             player_feet_y,
         )
-        center_x, center_y, width, height = EXIT_BUTTON_REGION
-        exit_button.draw(center_x, center_y, width, height)
+        for location, npc in sorted(
+            room_npcs, key=lambda entry: entry[0]["feet_y"]
+        ):
+            if location["feet_y"] > player_feet_y:
+                _draw_npc(
+                    npc_sprite,
+                    npc,
+                    location["x"],
+                    location["feet_y"],
+                    dialogue is not None
+                    and dialogue["npc_id"] == location["id"],
+                    current_time,
+                )
+
+        _draw_investigation_hud(
+            font, token_icon, count_digits, state, status_message
+        )
+        if dialogue is not None:
+            _draw_dialogue(
+                dialogue_ui,
+                finish_dialogue_ui,
+                portrait_background,
+                noah_portrait,
+                npc_sprite,
+                font,
+                small_font,
+                dialogue,
+                state,
+            )
         update_canvas()
         delay(0.01)
 
 
-def run():
-    map_image = load_image(
-        str(Path(__file__).with_name("npc_investigation_map.png"))
-    )
-    room_images = {}
-    for building in BUILDING_ENTRIES:
-        room_image = load_image(
-            str(Path(__file__).with_name(building["image"]))
-        )
-        if room_image.w != CANVAS_WIDTH or room_image.h != CANVAS_HEIGHT:
-            raise RuntimeError(
-                f"Interior background for {building['key']} must be 800x600"
-            )
-        room_images[building["key"]] = room_image
+def _load_assets():
+    asset_dir = Path(__file__).resolve().parent
+    map_image = load_image(str(asset_dir / "npc_investigation_map.png"))
     player_sprite = load_image(
-        str(Path(__file__).with_name("player_walk_animation_sprite.png"))
+        str(asset_dir / "player_walk_animation_sprite.png")
     )
-    exit_button = load_image(str(Path(__file__).with_name("button_exit.png")))
+    npc_sprite = load_image(str(asset_dir / "NPC_animation_sprite.png"))
+    dialogue_ui = load_image(str(asset_dir / "investigation_dialogue_ui.png"))
+    finish_dialogue_ui = load_image(
+        str(asset_dir / "investigation_dialogue_finish_ui.png")
+    )
+    portrait_background = load_image(
+        str(asset_dir / "portrait_background.png")
+    )
+    noah_portrait = load_image(
+        str(asset_dir / "noah_dialogue_portrait.png")
+    )
+    token_icon = load_image(str(asset_dir / "investigation_token.png"))
+    count_digits = load_image(str(asset_dir / "item_count_digits.png"))
+    font = _load_korean_font(17)
+    small_font = _load_korean_font(12)
 
-    if (
-        player_sprite.w % PLAYER_FRAME_COLUMNS
-        or player_sprite.h % PLAYER_FRAME_ROWS
-    ):
+    if player_sprite.w % PLAYER_FRAME_COLUMNS or player_sprite.h % PLAYER_FRAME_ROWS:
         raise RuntimeError("Player walking sprite must use a 4x4 frame grid")
+    if npc_sprite.w < NPC_TALK_SOURCE_X + NPC_FRAME_WIDTH * 2:
+        raise RuntimeError("NPC sprite sheet is too small for dialogue frames")
+    if npc_sprite.h < 1024:
+        raise RuntimeError("NPC sprite sheet must contain four character rows")
 
     for image, label in (
         (player_sprite, "player walking sprite"),
-        (exit_button, "exit button"),
+        (npc_sprite, "NPC sprite sheet"),
+        (dialogue_ui, "dialogue UI"),
+        (finish_dialogue_ui, "dialogue finish UI"),
+        (portrait_background, "portrait background"),
+        (noah_portrait, "Noah dialogue portrait"),
+        (token_icon, "investigation token"),
+        (count_digits, "item count digits"),
     ):
         result = SDL_SetTextureBlendMode(image.texture, SDL_BLENDMODE_BLEND)
         if result != 0:
             raise RuntimeError(
                 f"Could not enable alpha blending for {label}: SDL error {result}"
             )
+    return (
+        map_image,
+        player_sprite,
+        npc_sprite,
+        dialogue_ui,
+        finish_dialogue_ui,
+        portrait_background,
+        noah_portrait,
+        token_icon,
+        count_digits,
+        font,
+        small_font,
+    )
+
+
+def run(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
+    (
+        map_image,
+        player_sprite,
+        npc_sprite,
+        dialogue_ui,
+        finish_dialogue_ui,
+        portrait_background,
+        noah_portrait,
+        token_icon,
+        count_digits,
+        font,
+        small_font,
+    ) = _load_assets()
+    state = _new_investigation_state(initial_token_count)
 
     pressed_keys = set()
     player_x = CANVAS_WIDTH / 2
     player_feet_y = 540
-    direction_row = 0  # Front-facing row.
+    direction_row = 0
     walk_elapsed = 0.0
     previous_time = monotonic()
 
@@ -326,25 +824,33 @@ def run():
             elif (
                 event.type == SDL_MOUSEBUTTONDOWN
                 and event.button == SDL_BUTTON_LEFT
-                and _contains_click(
-                    EXIT_BUTTON_REGION, event.x, event.y
-                )
             ):
-                return "title_ui"
+                if _contains_click(TOKEN_BUTTON_REGION, event.x, event.y):
+                    if state["token_count"] > 0:
+                        state["token_armed"] = not state["token_armed"]
 
         building = (
             _find_building_door(player_x, player_feet_y)
-            if SDLK_UP in pressed_keys
+            if SDLK_w in pressed_keys
             else None
         )
         if building is not None:
             outside_position = (player_x, player_feet_y)
             pressed_keys.clear()
-            result = _run_interior(
-                building,
-                room_images[building["key"]],
+            interior_mode = INTERIOR_MODES[building["key"]]
+            result = interior_mode.run(
+                _run_interior,
                 player_sprite,
-                exit_button,
+                npc_sprite,
+                dialogue_ui,
+                finish_dialogue_ui,
+                portrait_background,
+                noah_portrait,
+                token_icon,
+                count_digits,
+                font,
+                small_font,
+                state,
             )
             if result != "outside":
                 return result
@@ -355,12 +861,8 @@ def run():
             previous_time = monotonic()
             continue
 
-        move_x = int(SDLK_RIGHT in pressed_keys) - int(
-            SDLK_LEFT in pressed_keys
-        )
-        move_y = int(SDLK_DOWN in pressed_keys) - int(
-            SDLK_UP in pressed_keys
-        )
+        move_x = int(SDLK_d in pressed_keys) - int(SDLK_a in pressed_keys)
+        move_y = int(SDLK_s in pressed_keys) - int(SDLK_w in pressed_keys)
         moving = move_x != 0 or move_y != 0
 
         if moving:
@@ -408,7 +910,8 @@ def run():
             player_x,
             player_feet_y,
         )
-        center_x, center_y, width, height = EXIT_BUTTON_REGION
-        exit_button.draw(center_x, center_y, width, height)
+        _draw_investigation_hud(
+            font, token_icon, count_digits, state, None
+        )
         update_canvas()
         delay(0.01)
