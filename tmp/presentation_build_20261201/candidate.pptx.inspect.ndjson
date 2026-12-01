@@ -1,0 +1,43 @@
+{"kind":"deck","id":"pr/rhdryl","name":"Deck"}
+{"kind":"layout","id":"ly/s3elczyl","editable":false,"name":"Master","type":"master"}
+{"kind":"layout","id":"ly/mpc7itkr","editable":false,"name":"Title Slide","type":"title","placeholders":[{"name":"title","type":"title"},{"name":"subtitle","type":"subtitle"}]}
+{"kind":"layout","id":"ly/ri54zuhg","editable":false,"name":"Section Header","type":"sectionHeader","placeholders":[{"name":"title","type":"title"}]}
+{"kind":"layout","id":"ly/v2t0zudg","editable":false,"name":"Title and Body","type":"tx","placeholders":[{"name":"title","type":"title"},{"name":"body","type":"body"}]}
+{"kind":"layout","id":"ly/b298bq5o","editable":false,"name":"Title and Two Column","type":"twoColTx","placeholders":[{"name":"title","type":"title"},{"name":"Left column","type":"body"},{"name":"Right column","type":"body"}]}
+{"kind":"layout","id":"ly/1wjy5o7e","editable":false,"name":"Title and One Column","type":"tx","placeholders":[{"name":"title","type":"title"},{"name":"body","type":"body"}]}
+{"kind":"layout","id":"ly/q1gj61s7","editable":false,"name":"Blank","type":"blank"}
+{"kind":"slide","id":"sl/qdtr5w","slideIndex":0,"layout":{"id":"ly/q1gj61s7","name":"Blank"},"title":"2026 2DGP · 3차 발표","textShapes":5,"backgroundColor":"rgba(23,21,33,1)"}
+{"kind":"textbox","id":"sh/falcvyt4","slideIndex":0,"position":{"left":72,"top":58,"width":480,"height":30},"text":"2026 2DGP · 3차 발표","geometry":"rect","lineWidth":0,"style":{"fontSize":17.33,"typeface":"Malgun Gothic","color":"#D5AE70","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/gbuto3ap","slideIndex":0,"position":{"left":72,"top":132,"width":470,"height":154},"text":"The Silent\nClue","geometry":"rect","lineWidth":0,"style":{"fontSize":64.02,"typeface":"Georgia","color":"#F4E9D5","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/hc3ux8ba","slideIndex":0,"position":{"left":74,"top":292,"width":470,"height":44},"text":"그림 속 숨겨진 진실을 찾아서","geometry":"rect","lineWidth":0,"style":{"fontSize":30.67,"typeface":"Malgun Gothic","color":"#D5AE70","bold":true,"alignment":"left"}}
+{"kind":"shape","id":"sh/2dcbqdsv","slideIndex":0,"position":{"left":74,"top":368,"width":410,"height":2},"geometry":"rect","fillColor":"#514257","lineWidth":0}
+{"kind":"textbox","id":"sh/3ylczit0","slideIndex":0,"position":{"left":74,"top":394,"width":180,"height":32},"text":"발표 순서","geometry":"rect","lineWidth":0,"style":{"fontSize":21.33,"typeface":"Malgun Gothic","color":"#B9B0C2","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/4zuds3al","slideIndex":0,"position":{"left":74,"top":438,"width":440,"height":148},"text":"01  게임 소개\n02  Git 개발 활동 통계\n03  게임 시연","geometry":"rect","lineWidth":0,"style":{"fontSize":26.67,"typeface":"Malgun Gothic","color":"#F4E9D5","alignment":"left"}}
+{"kind":"shape","id":"sh/p0nu18b6","slideIndex":0,"position":{"left":610,"top":169,"width":610,"height":348},"geometry":"rect","fillColor":"#211B2C","lineColor":"#D5AE70","lineWidth":1.5}
+{"kind":"image","id":"im/nahovud0","slideIndex":0,"position":{"left":616,"top":175,"width":598,"height":336},"fit":"contain","name":"","alt":"The Silent Clue의 탐정 서재 타이틀 배경"}
+{"kind":"notes","id":"nt/qdtr5w","slideIndex":0,"text":"발표 시간: 5초. 게임 제목과 발표 순서를 소개합니다."}
+{"kind":"slide","id":"sl/o1072x","slideIndex":1,"layout":{"id":"ly/q1gj61s7","name":"Blank"},"title":"01  /  GAME OVERVIEW","textShapes":12,"backgroundColor":"rgba(23,21,33,1)"}
+{"kind":"textbox","id":"sh/fq90jylg","slideIndex":1,"position":{"left":72,"top":48,"width":420,"height":28},"text":"01  /  GAME OVERVIEW","geometry":"rect","lineWidth":0,"style":{"fontSize":16,"typeface":"Georgia","color":"#D5AE70","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/gr21s3m1","slideIndex":1,"position":{"left":72,"top":88,"width":480,"height":64},"text":"게임 소개","geometry":"rect","lineWidth":0,"style":{"fontSize":45.33,"typeface":"Malgun Gothic","color":"#F4E9D5","bold":true,"alignment":"left"}}
+{"kind":"shape","id":"sh/1sb2lo3m","slideIndex":1,"position":{"left":72,"top":166,"width":500,"height":2},"geometry":"rect","fillColor":"#514257","lineWidth":0}
+{"kind":"textbox","id":"sh/610jm94z","slideIndex":1,"position":{"left":72,"top":194,"width":120,"height":27},"text":"장르","geometry":"rect","lineWidth":0,"style":{"fontSize":20,"typeface":"Malgun Gothic","color":"#D5AE70","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/r290felk","slideIndex":1,"position":{"left":72,"top":224,"width":490,"height":46},"text":"틀린 그림 찾기 + 추리","geometry":"rect","lineWidth":0,"style":{"fontSize":32,"typeface":"Malgun Gothic","color":"#F4E9D5","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/s3i1ojm5","slideIndex":1,"position":{"left":72,"top":302,"width":150,"height":28},"text":"게임 진행","geometry":"rect","lineWidth":0,"style":{"fontSize":20,"typeface":"Malgun Gothic","color":"#D5AE70","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/toriho3q","slideIndex":1,"position":{"left":72,"top":334,"width":488,"height":118},"text":"제한 시간 안에 장면의 변화 6개를 찾아\n증거를 모읍니다. NPC의 진술을 비교한 뒤\n범인을 선택합니다.","geometry":"rect","lineWidth":0,"style":{"fontSize":25.33,"typeface":"Malgun Gothic","color":"#F4E9D5","alignment":"left"}}
+{"kind":"textbox","id":"sh/ixgji943","slideIndex":1,"position":{"left":72,"top":478,"width":120,"height":28},"text":"조작","geometry":"rect","lineWidth":0,"style":{"fontSize":20,"typeface":"Malgun Gothic","color":"#D5AE70","bold":true,"alignment":"left"}}
+{"kind":"shape","id":"sh/jyp0be58","slideIndex":1,"position":{"left":72,"top":518,"width":220,"height":92},"geometry":"roundRect","fillColor":"#211B2C","lineColor":"#514257","lineWidth":1}
+{"kind":"textbox","id":"sh/r65kjmxw","slideIndex":1,"position":{"left":92,"top":531,"width":175,"height":30},"text":"마우스","geometry":"rect","lineWidth":0,"style":{"fontSize":22.67,"typeface":"Malgun Gothic","color":"#D5AE70","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/q5wjahgb","slideIndex":1,"position":{"left":92,"top":565,"width":178,"height":28},"text":"차이점 찾기 · 선택","geometry":"rect","lineWidth":0,"style":{"fontSize":18.67,"typeface":"Malgun Gothic","color":"#F4E9D5","alignment":"left"}}
+{"kind":"shape","id":"sh/ds72lwf2","slideIndex":1,"position":{"left":312,"top":518,"width":248,"height":92},"geometry":"roundRect","fillColor":"#211B2C","lineColor":"#514257","lineWidth":1}
+{"kind":"textbox","id":"sh/c7ylcreh","slideIndex":1,"position":{"left":332,"top":531,"width":205,"height":30},"text":"WASD","geometry":"rect","lineWidth":0,"style":{"fontSize":22.67,"typeface":"Georgia","color":"#D5AE70","bold":true,"alignment":"left"}}
+{"kind":"textbox","id":"sh/zupkn6xs","slideIndex":1,"position":{"left":332,"top":565,"width":205,"height":28},"text":"수사 모드 이동","geometry":"rect","lineWidth":0,"style":{"fontSize":18.67,"typeface":"Malgun Gothic","color":"#F4E9D5","alignment":"left"}}
+{"kind":"shape","id":"sh/etg3e1wn","slideIndex":1,"position":{"left":622,"top":169,"width":586,"height":348},"geometry":"rect","fillColor":"#211B2C","lineColor":"#D5AE70","lineWidth":1.5}
+{"kind":"textbox","id":"sh/0vylgbed","slideIndex":1,"position":{"left":628,"top":530,"width":574,"height":32},"text":"증거 수집 모드","geometry":"rect","lineWidth":0,"style":{"fontSize":18.67,"typeface":"Malgun Gothic","color":"#B9B0C2","alignment":"right"}}
+{"kind":"image","id":"im/u9w7u50j","slideIndex":1,"position":{"left":628,"top":175,"width":574,"height":336},"fit":"contain","name":"","alt":"증거 수집 모드 실제 게임 화면"}
+{"kind":"notes","id":"nt/o1072x","slideIndex":1,"text":"발표 시간: 20초. 제한 시간 내 6개의 차이점을 찾고 증거를 모은 뒤 NPC의 증언을 바탕으로 범인을 추리하는 흐름과 마우스/WASD 조작을 소개합니다."}
+{"kind":"slide","id":"sl/jkgp25","slideIndex":2,"layout":{"id":"ly/q1gj61s7","name":"Blank"},"title":"Slide 3","textShapes":0,"backgroundColor":"rgba(238,241,249,1)"}
+{"kind":"image","id":"im/o3etoze1","slideIndex":2,"position":{"left":52,"top":0,"width":1176,"height":720},"fit":"contain","name":"","alt":"Git 개발 활동 보고서 통계 이미지"}
+{"kind":"notes","id":"nt/jkgp25","slideIndex":2,"text":"발표 시간: 15초. 2026년 11월 3일부터 12월 1일까지 29일간 총 45회 커밋했습니다. 활동일은 6일이며, 가장 활발했던 날은 11월 17일로 18회 커밋했습니다. 시각 이상 신호는 0건입니다."}
+{"kind":"slide","id":"sl/66ff4b","slideIndex":3,"layout":{"id":"ly/q1gj61s7","name":"Blank"},"title":"게임 시연","textShapes":1,"backgroundColor":"rgba(23,21,33,1)"}
+{"kind":"textbox","id":"sh/oni14jax","slideIndex":3,"position":{"left":0,"top":0,"width":1280,"height":720},"text":"게임 시연","geometry":"rect","lineWidth":0,"style":{"fontSize":50.67,"typeface":"Malgun Gothic","color":"#F4E9D5","bold":true,"alignment":"center"}}
+{"kind":"notes","id":"nt/66ff4b","slideIndex":3,"text":"발표 시간: 약 50초. 이 제목 화면을 띄운 다음 바로 게임 시연 장면 녹화를 진행합니다. 화면에는 제목만 표시합니다."}

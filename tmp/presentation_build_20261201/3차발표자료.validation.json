@@ -1,0 +1,144 @@
+{
+  "schemaVersion": "presentation-finalization.v1",
+  "finalSha256": "84f740bb73189fa06dbefe50d458bc955f3f399b98b05f92cefc126d9ff60226",
+  "byteCount": 4259218,
+  "packageIntegrity": {
+    "chart_count": 0,
+    "claim_boundary": "Structural package checks only; no slide text, notes, formulas, chart values, or native PowerPoint execution were inspected.",
+    "finding_count": 0,
+    "findings": [],
+    "notes_parts_skipped": 4,
+    "relationship_part_count": 18,
+    "slide_count": 4,
+    "status": "pass",
+    "exitCode": 0,
+    "findingCount": 0,
+    "warnings": []
+  },
+  "presentationLayout": {
+    "finding_count": 0,
+    "findings": [],
+    "font_policy": {
+      "checked_text_script_count": 31,
+      "native_font_rendering_verified": false,
+      "observed_font_families": [
+        "Georgia",
+        "Malgun Gothic"
+      ],
+      "observed_font_use_counts": {
+        "Georgia": 4,
+        "Malgun Gothic": 27
+      },
+      "passed": true,
+      "performed": true
+    },
+    "slide_count": 4,
+    "slide_size_in": [
+      13.3333,
+      7.5
+    ],
+    "warning_count": 0,
+    "warnings": [],
+    "exitCode": 0,
+    "findingCount": 0,
+    "fontPolicy": {
+      "checked_text_script_count": 31,
+      "native_font_rendering_verified": false,
+      "observed_font_families": [
+        "Georgia",
+        "Malgun Gothic"
+      ],
+      "observed_font_use_counts": {
+        "Georgia": 4,
+        "Malgun Gothic": 27
+      },
+      "passed": true,
+      "performed": true
+    }
+  },
+  "fontSelection": {
+    "basis": "design",
+    "approvedFamilies": [
+      "Georgia",
+      "Malgun Gothic"
+    ],
+    "scriptFonts": {
+      "ea": "Malgun Gothic"
+    },
+    "referenceSha256": null,
+    "referenceFontsVerifiedInEncodedText": false,
+    "checked_text_script_count": 31,
+    "native_font_rendering_verified": false,
+    "observed_font_families": [
+      "Georgia",
+      "Malgun Gothic"
+    ],
+    "observed_font_use_counts": {
+      "Georgia": 4,
+      "Malgun Gothic": 27
+    },
+    "passed": true,
+    "performed": true
+  },
+  "firstPartyImport": {
+    "performed": true,
+    "passed": true,
+    "slideCount": 4,
+    "sha256": "84f740bb73189fa06dbefe50d458bc955f3f399b98b05f92cefc126d9ff60226",
+    "nodeExecutable": "C:\\Users\\suna0\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\node\\bin\\node.exe"
+  },
+  "nativeTableArithmetic": {
+    "performed": true,
+    "checked_column_count": 0,
+    "checks": [],
+    "claim_boundary": "Displayed-value arithmetic with rounding tolerance; not source-data verification.",
+    "eligible_table_count": 0,
+    "finding_count": 0,
+    "findings": [],
+    "native_table_count": 0,
+    "passed": true,
+    "schema_version": "presentation-native-table-arithmetic.v1",
+    "skipped_tables": [],
+    "slide_count": 4,
+    "warning_count": 0,
+    "warnings": []
+  },
+  "nativeChartTitles": {
+    "performed": true,
+    "checks": [],
+    "finding_count": 0,
+    "findings": [],
+    "native_chart_count": 0,
+    "native_powerpoint_verified": false,
+    "passed": true,
+    "presentation_sha256": "84f740bb73189fa06dbefe50d458bc955f3f399b98b05f92cefc126d9ff60226",
+    "schema_version": "presentation-native-chart-titles.v1",
+    "slide_count": 4,
+    "source_text_emitted": false,
+    "unresolved_linked_title_count": 0
+  },
+  "sourceDerivedPolicyFlags": [
+    "--expected-slide-size-emu",
+    "12192000,6858000",
+    "--validate-bullet-geometry",
+    "--validate-heading-fit",
+    "--cover-role",
+    "none",
+    "--expected-slide-count",
+    "4",
+    "--approved-font-family",
+    "Georgia",
+    "--approved-font-family",
+    "Malgun Gothic",
+    "--approved-script-font",
+    "ea=Malgun Gothic"
+  ],
+  "nativeChartValidation": {
+    "detectedOwnerSlides": [],
+    "detectedChartCount": 0,
+    "targetApplication": "portable",
+    "sourceChartOwnersExplicitlyDeclared": true,
+    "validatorRan": false,
+    "passed": true
+  }
+}
