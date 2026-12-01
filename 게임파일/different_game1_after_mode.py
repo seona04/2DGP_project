@@ -92,6 +92,13 @@ GLOVE_HEIGHT = 27
 O_MARKER_SIZE = 54
 HINT_MARKER_MIN_SIZE = 82
 HINT_MARKER_MAX_SIZE = 106
+DIFFERENCE_COUNTER_REGION = (110, 55, 198, 90)
+DIFFERENCE_COUNTER_DIGIT_CENTER = (98, 55)
+DIFFERENCE_COUNTER_DIGIT_SIZE = (62, 36)
+DIFFERENCE_COUNTER_DIGIT_COLUMNS = 7
+PAUSE_BUTTON_REGION = (768, 563, 52, 70)
+PAUSE_RESUME_BUTTON_REGION = (400, 355, 420, 88)
+PAUSE_RESTART_BUTTON_REGION = (400, 245, 420, 88)
 END_BUTTON_REGION = (650, 550, 192, 36)
 RETRY_BUTTON_REGION = (565, 55, 160, 34)
 EXIT_BUTTON_REGION = (725, 55, 135, 29)
@@ -370,6 +377,26 @@ def _draw_timer_items(
         )
 
 
+def _draw_difference_counter(counter_ui, digit_sprite, found_count):
+    center_x, center_y, width, height = DIFFERENCE_COUNTER_REGION
+    counter_ui.draw(center_x, center_y, width, height)
+
+    frame_width = digit_sprite.w // DIFFERENCE_COUNTER_DIGIT_COLUMNS
+    digit_index = min(max(found_count, 0), len(CLICK_REGIONS))
+    digit_center_x, digit_center_y = DIFFERENCE_COUNTER_DIGIT_CENTER
+    digit_width, digit_height = DIFFERENCE_COUNTER_DIGIT_SIZE
+    digit_sprite.clip_draw(
+        digit_index * frame_width,
+        0,
+        frame_width,
+        digit_sprite.h,
+        digit_center_x,
+        digit_center_y,
+        digit_width,
+        digit_height,
+    )
+
+
 def _eligible_hint_targets(game_frame, marked_regions):
     eligible = [
         name
@@ -452,10 +479,28 @@ def run():
     item_count_digits = load_image(
         str(Path(__file__).with_name("item_count_digits.png"))
     )
+    pause_dim = load_image(str(Path(__file__).with_name("pause_dim.png")))
+    pause_resume_button = load_image(
+        str(Path(__file__).with_name("different_pause_resume_button.png"))
+    )
+    pause_restart_button = load_image(
+        str(Path(__file__).with_name("different_pause_restart_button.png"))
+    )
+    difference_counter_ui = load_image(
+        str(Path(__file__).with_name("difference_counter_ui.png"))
+    )
+    difference_counter_digits = load_image(
+        str(Path(__file__).with_name("difference_counter_digits.png"))
+    )
     for asset, label in (
         (hint_icon, "hint icon"),
         (timer_icon, "timer icon"),
         (item_count_digits, "item count digits"),
+        (pause_dim, "pause overlay"),
+        (pause_resume_button, "pause resume button"),
+        (pause_restart_button, "pause restart button"),
+        (difference_counter_ui, "difference counter UI"),
+        (difference_counter_digits, "difference counter digits"),
     ):
         _enable_alpha(asset, label)
     item_regions = _timer_item_regions(hint_icon, timer_icon, timer_sprite)
@@ -487,17 +532,20 @@ def run():
         previous_frame_time = monotonic()
         completion_frame = None
         completion_button_shown = False
+        paused = False
 
         while True:
             current_time = monotonic()
-            frame_accumulator += current_time - previous_frame_time
+            if not paused:
+                frame_accumulator += current_time - previous_frame_time
             previous_frame_time = current_time
-            while (
-                frame_accumulator >= FRAME_DURATION
-                and game_frame < time_limit_frames
-            ):
-                game_frame += 1
-                frame_accumulator -= FRAME_DURATION
+            if not paused:
+                while (
+                    frame_accumulator >= FRAME_DURATION
+                    and game_frame < time_limit_frames
+                ):
+                    game_frame += 1
+                    frame_accumulator -= FRAME_DURATION
 
             retry_round = False
             for event in get_events():
@@ -507,6 +555,18 @@ def run():
                     event.type != SDL_MOUSEBUTTONDOWN
                     or event.button != SDL_BUTTON_LEFT
                 ):
+                    continue
+
+                if paused:
+                    if _contains_click(
+                        PAUSE_RESUME_BUTTON_REGION, event.x, event.y
+                    ):
+                        paused = False
+                        previous_frame_time = monotonic()
+                    elif _contains_click(
+                        PAUSE_RESTART_BUTTON_REGION, event.x, event.y
+                    ):
+                        return "different_start"
                     continue
 
                 all_found = len(marked_regions) == len(CLICK_REGIONS)
@@ -537,6 +597,11 @@ def run():
                             "found_regions": frozenset(marked_regions),
                         }
                         return "title_ui"
+                    continue
+
+                if _contains_click(PAUSE_BUTTON_REGION, event.x, event.y):
+                    paused = True
+                    previous_frame_time = monotonic()
                     continue
 
                 if _contains_click(item_regions[1], event.x, event.y):
@@ -599,7 +664,11 @@ def run():
                 _draw_glove(glove_sprite, animation_frame)
 
             _draw_click_markers(o_marker, marked_regions)
-            _draw_hint_marker(hint_marker, hinted_region, monotonic())
+            _draw_hint_marker(
+                hint_marker,
+                hinted_region,
+                game_frame / TIMER_FPS,
+            )
             _draw_timer(timer_sprite, remaining_seconds)
             _draw_timer_items(
                 hint_icon,
@@ -608,11 +677,31 @@ def run():
                 item_regions,
                 item_counts,
             )
+            _draw_difference_counter(
+                difference_counter_ui,
+                difference_counter_digits,
+                len(marked_regions),
+            )
             if all_found:
                 _draw_button(evidence_end_button, END_BUTTON_REGION)
             elif timed_out:
                 _draw_button(retry_button, RETRY_BUTTON_REGION)
                 _draw_button(exit_button, EXIT_BUTTON_REGION)
+            if paused:
+                pause_dim.draw(
+                    CANVAS_WIDTH // 2,
+                    CANVAS_HEIGHT // 2,
+                    CANVAS_WIDTH,
+                    CANVAS_HEIGHT,
+                )
+                _draw_button(
+                    pause_resume_button,
+                    PAUSE_RESUME_BUTTON_REGION,
+                )
+                _draw_button(
+                    pause_restart_button,
+                    PAUSE_RESTART_BUTTON_REGION,
+                )
             update_canvas()
             if all_found:
                 completion_button_shown = True

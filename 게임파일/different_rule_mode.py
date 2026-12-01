@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import different_game1_after_mode
 from pico2d import (
     SDL_BUTTON_LEFT,
     SDL_BLENDMODE_BLEND,
@@ -58,7 +57,7 @@ def run():
                 and event.button == SDL_BUTTON_LEFT
                 and _clicked_close_button(event.x, event.y)
             ):
-                return different_game1_after_mode.run()
+                return "different_start"
 
         clear_canvas()
         image.draw(
