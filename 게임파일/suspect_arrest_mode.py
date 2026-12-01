@@ -1,9 +1,11 @@
 """Suspect selection screen shown after the investigation ends."""
 
 from pathlib import Path
+from time import monotonic
 
 from pico2d import (
     SDL_BLENDMODE_BLEND,
+    SDL_BUTTON_LEFT,
     SDL_KEYDOWN,
     SDL_MOUSEBUTTONDOWN,
     SDL_MOUSEMOTION,
@@ -13,7 +15,6 @@ from pico2d import (
     clear_canvas,
     delay,
     get_events,
-    load_font,
     load_image,
     update_canvas,
 )
@@ -22,6 +23,8 @@ from pico2d import (
 CANVAS_WIDTH = 800
 CANVAS_HEIGHT = 600
 BACKGROUND_FILE = "investigation_complete.png"
+TITLE_IMAGE_FILE = "suspect_arrest_title.png"
+SELECT_BUTTON_IMAGE_FILE = "suspect_select_button.png"
 SUSPECTS = (
     ("alice", "suspect_alice.png"),
     ("lucas", "suspect_lucas.png"),
@@ -40,23 +43,11 @@ SUSPECT_BUTTONS = (
 BUTTON_DRAW_SIZE = (220, 78)
 BUTTON_HOVER_DRAW_SIZE = (238, 84)
 PROFILE_DRAW_SIZE = (720, 360)
-
-
-def _load_korean_font(size):
-    asset_dir = Path(__file__).resolve().parent
-    candidates = (
-        asset_dir / "malgun.ttf",
-        Path("C:/Windows/Fonts/malgun.ttf"),
-        Path("C:/Windows/Fonts/NanumGothic.ttf"),
-        Path("/usr/share/fonts/truetype/nanum/NanumGothic.ttf"),
-        Path("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"),
-    )
-    for candidate in candidates:
-        if candidate.is_file():
-            return load_font(str(candidate), size)
-    raise FileNotFoundError(
-        "한국어 용의자 선택 화면에 사용할 글꼴을 찾지 못했습니다."
-    )
+SELECT_BUTTON_REGION = (615, 197, 108, 40)
+SELECT_BUTTON_DRAW_SIZE = (100, 36)
+SELECT_BUTTON_HOVER_SIZE = (108, 40)
+TRANSITION_DURATION = 0.45
+SELECTED_SUSPECT_ID = None
 
 
 def _button_at(mouse_x, mouse_y):
@@ -72,19 +63,25 @@ def _button_at(mouse_x, mouse_y):
     return None
 
 
-def _draw_centered_text(font, center_x, y, text, font_size, color):
-    text_width = sum(
-        font_size * (0.55 if character.isspace() else 1)
-        for character in text
-    )
-    x = center_x - text_width / 2
-    font.draw(x + 1, y - 1, text, (18, 10, 18))
-    font.draw(x, y, text, color)
+def _contains_region(region, mouse_x, mouse_y):
+    center_x, center_y, width, height = region
+    left = center_x - width / 2
+    right = center_x + width / 2
+    top = CANVAS_HEIGHT - center_y - height / 2
+    bottom = CANVAS_HEIGHT - center_y + height / 2
+    return left <= mouse_x < right and top <= mouse_y < bottom
 
 
 def run():
+    global SELECTED_SUSPECT_ID
+
     asset_dir = Path(__file__).resolve().parent
     background = load_image(str(asset_dir / BACKGROUND_FILE))
+    title_image = load_image(str(asset_dir / TITLE_IMAGE_FILE))
+    select_button_image = load_image(
+        str(asset_dir / SELECT_BUTTON_IMAGE_FILE)
+    )
+    fade_overlay = load_image(str(asset_dir / "pause_dim.png"))
     suspect_images = [
         load_image(str(asset_dir / image_name))
         for _suspect_id, image_name in SUSPECTS
@@ -93,24 +90,65 @@ def run():
         load_image(str(asset_dir / image_name))
         for image_name in PROFILE_IMAGES
     ]
-    for image in (*suspect_images, *profile_images):
+    for image in (
+        *suspect_images,
+        *profile_images,
+        title_image,
+        select_button_image,
+        fade_overlay,
+    ):
         result = SDL_SetTextureBlendMode(image.texture, SDL_BLENDMODE_BLEND)
         if result != 0:
             raise RuntimeError(
                 f"용의자 이름 이미지 알파 블렌딩 설정 실패: {result}"
             )
 
-    title_font = _load_korean_font(24)
     hovered_index = None
+    active_profile_index = None
+    select_button_hovered = False
+    next_mode = None
+    transition_started = None
+    SELECTED_SUSPECT_ID = None
 
     while True:
         for event in get_events():
             if event.type == SDL_QUIT:
                 return "exit"
+            if transition_started is not None:
+                continue
             if event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
                 return "title_ui"
-            if event.type in (SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN):
+            if event.type == SDL_MOUSEMOTION:
                 hovered_index = _button_at(event.x, event.y)
+                if hovered_index is not None:
+                    active_profile_index = hovered_index
+                select_button_hovered = (
+                    active_profile_index is not None
+                    and _contains_region(
+                        SELECT_BUTTON_REGION, event.x, event.y
+                    )
+                )
+            elif event.type == SDL_MOUSEBUTTONDOWN:
+                hovered_index = _button_at(event.x, event.y)
+                if hovered_index is not None:
+                    active_profile_index = hovered_index
+                elif (
+                    event.button == SDL_BUTTON_LEFT
+                    and active_profile_index is not None
+                    and _contains_region(
+                        SELECT_BUTTON_REGION, event.x, event.y
+                    )
+                ):
+                    SELECTED_SUSPECT_ID = SUSPECTS[active_profile_index][0]
+                    next_mode = "suspect_arrest_result"
+                    transition_started = monotonic()
+                    continue
+                select_button_hovered = (
+                    active_profile_index is not None
+                    and _contains_region(
+                        SELECT_BUTTON_REGION, event.x, event.y
+                    )
+                )
 
         clear_canvas()
         background.draw(
@@ -119,22 +157,31 @@ def run():
             CANVAS_WIDTH,
             CANVAS_HEIGHT,
         )
-        _draw_centered_text(
-            title_font,
+        title_image.draw(
             CANVAS_WIDTH // 2,
             530,
-            "범인으로 의심되는 사람을 선택하세요",
-            24,
-            (255, 225, 156),
+            600,
+            50,
         )
 
-        if hovered_index is not None:
+        if active_profile_index is not None:
             profile_width, profile_height = PROFILE_DRAW_SIZE
-            profile_images[hovered_index].draw(
+            profile_images[active_profile_index].draw(
                 CANVAS_WIDTH // 2,
                 CANVAS_HEIGHT // 2,
                 profile_width,
                 profile_height,
+            )
+            button_width, button_height = (
+                SELECT_BUTTON_HOVER_SIZE
+                if select_button_hovered
+                else SELECT_BUTTON_DRAW_SIZE
+            )
+            select_button_image.draw(
+                SELECT_BUTTON_REGION[0],
+                SELECT_BUTTON_REGION[1],
+                button_width,
+                button_height,
             )
 
         for index, image in enumerate(suspect_images):
@@ -152,5 +199,23 @@ def run():
             image.draw(center_x, center_y, width, height)
             image.opacify(1.0)
 
+        transition_progress = 0.0
+        if transition_started is not None:
+            transition_progress = min(
+                (monotonic() - transition_started) / TRANSITION_DURATION,
+                1.0,
+            )
+            fade_overlay.opacify(transition_progress)
+            for _ in range(6):
+                fade_overlay.draw(
+                    CANVAS_WIDTH // 2,
+                    CANVAS_HEIGHT // 2,
+                    CANVAS_WIDTH,
+                    CANVAS_HEIGHT,
+                )
+            fade_overlay.opacify(1.0)
+
         update_canvas()
+        if transition_progress >= 1.0:
+            return next_mode
         delay(0.01)
