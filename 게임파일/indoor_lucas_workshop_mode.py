@@ -15,7 +15,14 @@ BUILDING = {
     "image": "indoor_lucas_workshop.png",
     "door_x": 668,
     "door_y": 286,
-    "npcs": ({"id": "lucas", "x": 400, "feet_y": 395},),
+    "npcs": (
+        {
+            "id": "lucas",
+            "x": 425,
+            "feet_y": 360,
+            "action": "repair_watch",
+        },
+    ),
     "obstacles": (
         (45, 55, 200, 270),
         (205, 55, 740, 205),
@@ -37,18 +44,19 @@ def _load_room_image():
     return _ROOM_IMAGE
 
 
-def run(scene_runner, player_sprite, npc_sprite, dialogue_ui,
-        finish_dialogue_ui, portrait_background, noah_portrait, token_icon,
+def run(scene_runner, player_sprite, npc_sprites, action_sprites, dialogue_ui,
+        finish_dialogue_ui, portrait_background, dialogue_portraits, token_icon,
         count_digits, font, small_font, state):
     return scene_runner(
         BUILDING,
         _load_room_image(),
         player_sprite,
-        npc_sprite,
+        npc_sprites,
+        action_sprites,
         dialogue_ui,
         finish_dialogue_ui,
         portrait_background,
-        noah_portrait,
+        dialogue_portraits,
         token_icon,
         count_digits,
         font,

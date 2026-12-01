@@ -1,4 +1,4 @@
-from math import hypot
+from math import hypot, pi, sin
 from pathlib import Path
 from time import monotonic
 
@@ -30,6 +30,10 @@ from pico2d import (
 
 CANVAS_WIDTH = 800
 CANVAS_HEIGHT = 600
+INTRO_IMAGE_FILES = (
+    "investigation_mode_intro.png",
+    "investigation_ui_guide.png",
+)
 
 TOKEN_ITEM_REGION = (72, 562, 112, 56)
 TOKEN_BUTTON_REGION = TOKEN_ITEM_REGION
@@ -50,16 +54,72 @@ PLAYER_SPEED = 150.0
 WALK_FRAME_DURATION = 0.12
 MAX_FRAME_DELTA = 0.05
 
-NPC_FRAME_WIDTH = 94
-NPC_GROUP_WIDTH = 188
-NPC_IDLE_SOURCE_X = 230
-NPC_TALK_SOURCE_X = NPC_IDLE_SOURCE_X + NPC_GROUP_WIDTH * 3
-NPC_FRAME_TOP = 78
-NPC_FRAME_HEIGHT = 170
 NPC_DRAW_WIDTH = 54
 NPC_DRAW_HEIGHT = 84
 NPC_FOOT_OFFSET = 28
 NPC_INTERACTION_RADIUS = 108.0
+
+# Source rectangles use Pico2D's bottom-left origin. The portraits themselves
+# are transparent cutouts so the solid portrait panel remains visible behind
+# every NPC.
+DIALOGUE_PORTRAIT_CROPS = {
+    0: (234, 50, 845, 1083),
+    1: (267, 48, 770, 1093),
+    2: (249, 40, 787, 1086),
+    3: (236, 54, 823, 1081),
+}
+NPC_ANIMATION_FRAME_CROPS = {
+    "edward": (
+        (132, 76, 305, 575),
+        (675, 76, 305, 575),
+        (1218, 76, 305, 575),
+        (1761, 76, 305, 575),
+    ),
+    "alice": (
+        (125, 57, 310, 594),
+        (668, 57, 310, 594),
+        (1211, 57, 310, 594),
+        (1754, 57, 310, 594),
+    ),
+    "lucas": (
+        (134, 79, 298, 574),
+        (677, 79, 298, 574),
+        (1220, 79, 298, 574),
+        (1763, 79, 298, 574),
+    ),
+    "noah": (
+        (100, 75, 335, 590),
+        (643, 75, 335, 590),
+        (1186, 75, 335, 590),
+        (1729, 75, 335, 590),
+    ),
+}
+NPC_ACTION_FRAME_CROPS = {
+    "shop_watch": (
+        (134, 67, 294, 585),
+        (677, 67, 294, 585),
+        (1220, 67, 294, 585),
+        (1763, 67, 294, 585),
+    ),
+    "dust_display": (
+        (112, 54, 298, 612),
+        (655, 54, 298, 612),
+        (1198, 54, 298, 612),
+        (1741, 54, 298, 612),
+    ),
+    "repair_watch": (
+        (112, 71, 307, 581),
+        (655, 71, 307, 581),
+        (1198, 71, 307, 581),
+        (1741, 71, 307, 581),
+    ),
+    "read_book": (
+        (91, 39, 334, 633),
+        (634, 39, 334, 633),
+        (1177, 39, 334, 633),
+        (1720, 39, 334, 633),
+    ),
+}
 
 # One first conversation is available for each of the four suspects. The
 # planning document defines one statement token as four extra conversations;
@@ -176,19 +236,50 @@ def _draw_player(sprite, direction_row, frame_column, x, feet_y):
     )
 
 
-def _draw_npc(sprite, npc, x, feet_y, talking, animation_time):
-    frame_column = int(animation_time / 0.45) % 2
-    source_x = NPC_TALK_SOURCE_X if talking else NPC_IDLE_SOURCE_X
-    frame_left = source_x + frame_column * NPC_FRAME_WIDTH
-    frame_top = npc["sheet_row"] * 256 + NPC_FRAME_TOP
-    frame_bottom = sprite.h - frame_top - NPC_FRAME_HEIGHT
+def _npc_render_feet_y(location, dialogue):
+    if dialogue and dialogue["npc_id"] == location["id"]:
+        return location.get("talk_feet_y", location["feet_y"])
+    return location["feet_y"]
+
+
+def _draw_npc(
+    npc_sprites,
+    action_sprites,
+    npc,
+    location,
+    talking,
+    animation_time,
+):
+    if talking:
+        frame_index = 2 + int(animation_time / 0.45) % 2
+        sprite = npc_sprites[npc["id"]]
+        frame_left, frame_bottom, frame_width, frame_height = (
+            NPC_ANIMATION_FRAME_CROPS[npc["id"]][frame_index]
+        )
+        feet_y = location.get("talk_feet_y", location["feet_y"])
+    elif location.get("action") in action_sprites:
+        action = location["action"]
+        frame_index = int(animation_time / 0.36) % 4
+        sprite = action_sprites[action]
+        frame_left, frame_bottom, frame_width, frame_height = (
+            NPC_ACTION_FRAME_CROPS[action][frame_index]
+        )
+        feet_y = location["feet_y"]
+    else:
+        frame_index = int(animation_time / 0.45) % 2
+        sprite = npc_sprites[npc["id"]]
+        frame_left, frame_bottom, frame_width, frame_height = (
+            NPC_ANIMATION_FRAME_CROPS[npc["id"]][frame_index]
+        )
+        feet_y = location["feet_y"]
+
     draw_center_y = CANVAS_HEIGHT - feet_y + NPC_FOOT_OFFSET
     sprite.clip_draw(
         frame_left,
         frame_bottom,
-        NPC_FRAME_WIDTH,
-        NPC_FRAME_HEIGHT,
-        x,
+        frame_width,
+        frame_height,
+        location["x"],
         draw_center_y,
         NPC_DRAW_WIDTH,
         NPC_DRAW_HEIGHT,
@@ -345,19 +436,14 @@ def _draw_dialogue(
     dialogue_ui,
     finish_dialogue_ui,
     portrait_background,
-    noah_portrait,
-    npc_sprite,
+    dialogue_portraits,
     font,
     small_font,
     dialogue,
     state,
 ):
     npc = NPC_DIALOGUES[dialogue["npc_id"]]
-    portrait_fill_width = 157 if npc["sheet_row"] == 3 else 145
-    portrait_fill_height = 202 if npc["sheet_row"] == 3 else 190
-    portrait_background.draw(
-        102, 250, portrait_fill_width, portrait_fill_height
-    )
+    portrait_background.draw(102, 250, 157, 202)
     active_dialogue_ui = (
         finish_dialogue_ui
         if dialogue["phase"] == "answer"
@@ -370,31 +456,19 @@ def _draw_dialogue(
         CANVAS_HEIGHT,
     )
 
-    if npc["sheet_row"] == 3:
-        noah_portrait.clip_draw(
-            206,
-            116,
-            757,
-            1034,
-            102,
-            250,
-            145,
-            190,
-        )
-    else:
-        portrait_top = 18 + npc["sheet_row"] * 256
-        portrait_height = 185
-        portrait_bottom = npc_sprite.h - portrait_top - portrait_height
-        npc_sprite.clip_draw(
-            18,
-            portrait_bottom,
-            180,
-            portrait_height,
-            102,
-            250,
-            145,
-            190,
-        )
+    portrait_left, portrait_bottom, portrait_width, portrait_height = (
+        DIALOGUE_PORTRAIT_CROPS[npc["sheet_row"]]
+    )
+    dialogue_portraits[npc["sheet_row"]].clip_draw(
+        portrait_left,
+        portrait_bottom,
+        portrait_width,
+        portrait_height,
+        102,
+        250,
+        145,
+        190,
+    )
     _draw_centered_font_line(
         font, 103, 132, npc["name"], 17, (255, 225, 156)
     )
@@ -511,15 +585,66 @@ def _load_korean_font(size=17):
     )
 
 
+def _draw_click_prompt(font, elapsed):
+    pulse = (sin(elapsed * 2 * pi / 1.1) + 1) / 2
+    text = "click!"
+    x = CANVAS_WIDTH - 94
+    y = 18
+    color = (255, int(175 + 80 * pulse), int(80 + 150 * pulse))
+    font.draw(x - 1, y, text, (int(115 + 100 * pulse), 62, 34))
+    font.draw(x + 2, y - 2, text, (24, 15, 24))
+    font.draw(x, y, text, color)
+
+
+def _show_investigation_intros():
+    asset_dir = Path(__file__).resolve().parent
+    intro_images = [
+        load_image(str(asset_dir / image_name))
+        for image_name in INTRO_IMAGE_FILES
+    ]
+    click_font = _load_korean_font(20)
+
+    for image in intro_images:
+        scene_started = monotonic()
+        while True:
+            advance = False
+            for event in get_events():
+                if event.type == SDL_QUIT:
+                    return "exit"
+                if (
+                    event.type == SDL_MOUSEBUTTONDOWN
+                    and event.button == SDL_BUTTON_LEFT
+                ):
+                    advance = True
+                    break
+
+            if advance:
+                break
+
+            clear_canvas()
+            image.draw(
+                CANVAS_WIDTH // 2,
+                CANVAS_HEIGHT // 2,
+                CANVAS_WIDTH,
+                CANVAS_HEIGHT,
+            )
+            _draw_click_prompt(click_font, monotonic() - scene_started)
+            update_canvas()
+            delay(0.01)
+
+    return "continue"
+
+
 def _run_interior(
     building,
     room_image,
     player_sprite,
-    npc_sprite,
+    npc_sprites,
+    action_sprites,
     dialogue_ui,
     finish_dialogue_ui,
     portrait_background,
-    noah_portrait,
+    dialogue_portraits,
     token_icon,
     count_digits,
     font,
@@ -673,14 +798,15 @@ def _run_interior(
             for location in building["npcs"]
         ]
         for location, npc in sorted(
-            room_npcs, key=lambda entry: entry[0]["feet_y"]
+            room_npcs,
+            key=lambda entry: _npc_render_feet_y(entry[0], dialogue),
         ):
-            if location["feet_y"] <= player_feet_y:
+            if _npc_render_feet_y(location, dialogue) <= player_feet_y:
                 _draw_npc(
-                    npc_sprite,
+                    npc_sprites,
+                    action_sprites,
                     npc,
-                    location["x"],
-                    location["feet_y"],
+                    location,
                     dialogue is not None
                     and dialogue["npc_id"] == location["id"],
                     current_time,
@@ -693,14 +819,15 @@ def _run_interior(
             player_feet_y,
         )
         for location, npc in sorted(
-            room_npcs, key=lambda entry: entry[0]["feet_y"]
+            room_npcs,
+            key=lambda entry: _npc_render_feet_y(entry[0], dialogue),
         ):
-            if location["feet_y"] > player_feet_y:
+            if _npc_render_feet_y(location, dialogue) > player_feet_y:
                 _draw_npc(
-                    npc_sprite,
+                    npc_sprites,
+                    action_sprites,
                     npc,
-                    location["x"],
-                    location["feet_y"],
+                    location,
                     dialogue is not None
                     and dialogue["npc_id"] == location["id"],
                     current_time,
@@ -714,8 +841,7 @@ def _run_interior(
                 dialogue_ui,
                 finish_dialogue_ui,
                 portrait_background,
-                noah_portrait,
-                npc_sprite,
+                dialogue_portraits,
                 font,
                 small_font,
                 dialogue,
@@ -731,7 +857,26 @@ def _load_assets():
     player_sprite = load_image(
         str(asset_dir / "player_walk_animation_sprite.png")
     )
-    npc_sprite = load_image(str(asset_dir / "NPC_animation_sprite.png"))
+    npc_sprites = {
+        npc_id: load_image(
+            str(asset_dir / f"{npc_id}_investigation_sprite.png")
+        )
+        for npc_id in NPC_DIALOGUES
+    }
+    action_sprites = {
+        "shop_watch": load_image(
+            str(asset_dir / "edward_shop_action_sprite.png")
+        ),
+        "dust_display": load_image(
+            str(asset_dir / "alice_dusting_action_sprite.png")
+        ),
+        "repair_watch": load_image(
+            str(asset_dir / "lucas_repair_action_sprite.png")
+        ),
+        "read_book": load_image(
+            str(asset_dir / "noah_reading_action_sprite.png")
+        ),
+    }
     dialogue_ui = load_image(str(asset_dir / "investigation_dialogue_ui.png"))
     finish_dialogue_ui = load_image(
         str(asset_dir / "investigation_dialogue_finish_ui.png")
@@ -739,9 +884,12 @@ def _load_assets():
     portrait_background = load_image(
         str(asset_dir / "portrait_background.png")
     )
-    noah_portrait = load_image(
-        str(asset_dir / "noah_dialogue_portrait.png")
-    )
+    dialogue_portraits = {
+        0: load_image(str(asset_dir / "edward_dialogue_portrait.png")),
+        1: load_image(str(asset_dir / "alice_dialogue_portrait.png")),
+        2: load_image(str(asset_dir / "lucas_dialogue_portrait.png")),
+        3: load_image(str(asset_dir / "noah_dialogue_portrait.png")),
+    }
     token_icon = load_image(str(asset_dir / "investigation_token.png"))
     count_digits = load_image(str(asset_dir / "item_count_digits.png"))
     font = _load_korean_font(17)
@@ -749,18 +897,11 @@ def _load_assets():
 
     if player_sprite.w % PLAYER_FRAME_COLUMNS or player_sprite.h % PLAYER_FRAME_ROWS:
         raise RuntimeError("Player walking sprite must use a 4x4 frame grid")
-    if npc_sprite.w < NPC_TALK_SOURCE_X + NPC_FRAME_WIDTH * 2:
-        raise RuntimeError("NPC sprite sheet is too small for dialogue frames")
-    if npc_sprite.h < 1024:
-        raise RuntimeError("NPC sprite sheet must contain four character rows")
-
     for image, label in (
         (player_sprite, "player walking sprite"),
-        (npc_sprite, "NPC sprite sheet"),
         (dialogue_ui, "dialogue UI"),
         (finish_dialogue_ui, "dialogue finish UI"),
         (portrait_background, "portrait background"),
-        (noah_portrait, "Noah dialogue portrait"),
         (token_icon, "investigation token"),
         (count_digits, "item count digits"),
     ):
@@ -769,14 +910,38 @@ def _load_assets():
             raise RuntimeError(
                 f"Could not enable alpha blending for {label}: SDL error {result}"
             )
+    for npc_id, npc_sprite in npc_sprites.items():
+        result = SDL_SetTextureBlendMode(npc_sprite.texture, SDL_BLENDMODE_BLEND)
+        if result != 0:
+            raise RuntimeError(
+                f"Could not enable alpha blending for {npc_id} sprite: "
+                f"SDL error {result}"
+            )
+    for action, action_sprite in action_sprites.items():
+        result = SDL_SetTextureBlendMode(
+            action_sprite.texture, SDL_BLENDMODE_BLEND
+        )
+        if result != 0:
+            raise RuntimeError(
+                f"Could not enable alpha blending for {action} action: "
+                f"SDL error {result}"
+            )
+    for row, portrait in dialogue_portraits.items():
+        result = SDL_SetTextureBlendMode(portrait.texture, SDL_BLENDMODE_BLEND)
+        if result != 0:
+            raise RuntimeError(
+                f"Could not enable alpha blending for dialogue portrait {row}: "
+                f"SDL error {result}"
+            )
     return (
         map_image,
         player_sprite,
-        npc_sprite,
+        npc_sprites,
+        action_sprites,
         dialogue_ui,
         finish_dialogue_ui,
         portrait_background,
-        noah_portrait,
+        dialogue_portraits,
         token_icon,
         count_digits,
         font,
@@ -785,14 +950,19 @@ def _load_assets():
 
 
 def run(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
+    intro_result = _show_investigation_intros()
+    if intro_result == "exit":
+        return "exit"
+
     (
         map_image,
         player_sprite,
-        npc_sprite,
+        npc_sprites,
+        action_sprites,
         dialogue_ui,
         finish_dialogue_ui,
         portrait_background,
-        noah_portrait,
+        dialogue_portraits,
         token_icon,
         count_digits,
         font,
@@ -841,11 +1011,12 @@ def run(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
             result = interior_mode.run(
                 _run_interior,
                 player_sprite,
-                npc_sprite,
+                npc_sprites,
+                action_sprites,
                 dialogue_ui,
                 finish_dialogue_ui,
                 portrait_background,
-                noah_portrait,
+                dialogue_portraits,
                 token_icon,
                 count_digits,
                 font,

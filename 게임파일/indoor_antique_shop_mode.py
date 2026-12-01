@@ -16,8 +16,18 @@ BUILDING = {
     "door_x": 158,
     "door_y": 286,
     "npcs": (
-        {"id": "alice", "x": 320, "feet_y": 355},
-        {"id": "edward", "x": 445, "feet_y": 355},
+        {
+            "id": "alice",
+            "x": 250,
+            "feet_y": 300,
+            "action": "dust_display",
+        },
+        {
+            "id": "edward",
+            "x": 610,
+            "feet_y": 320,
+            "action": "shop_watch",
+        },
     ),
     "obstacles": (
         (45, 55, 230, 238),
@@ -39,18 +49,19 @@ def _load_room_image():
     return _ROOM_IMAGE
 
 
-def run(scene_runner, player_sprite, npc_sprite, dialogue_ui,
-        finish_dialogue_ui, portrait_background, noah_portrait, token_icon,
+def run(scene_runner, player_sprite, npc_sprites, action_sprites, dialogue_ui,
+        finish_dialogue_ui, portrait_background, dialogue_portraits, token_icon,
         count_digits, font, small_font, state):
     return scene_runner(
         BUILDING,
         _load_room_image(),
         player_sprite,
-        npc_sprite,
+        npc_sprites,
+        action_sprites,
         dialogue_ui,
         finish_dialogue_ui,
         portrait_background,
-        noah_portrait,
+        dialogue_portraits,
         token_icon,
         count_digits,
         font,

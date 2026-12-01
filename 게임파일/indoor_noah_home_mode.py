@@ -15,7 +15,15 @@ BUILDING = {
     "image": "indoor_noah_home.png",
     "door_x": 435,
     "door_y": 192,
-    "npcs": ({"id": "noah", "x": 270, "feet_y": 330},),
+    "npcs": (
+        {
+            "id": "noah",
+            "x": 675,
+            "feet_y": 260,
+            "talk_feet_y": 295,
+            "action": "read_book",
+        },
+    ),
     "obstacles": (
         (45, 55, 215, 345),
         (325, 55, 480, 235),
@@ -38,18 +46,19 @@ def _load_room_image():
     return _ROOM_IMAGE
 
 
-def run(scene_runner, player_sprite, npc_sprite, dialogue_ui,
-        finish_dialogue_ui, portrait_background, noah_portrait, token_icon,
+def run(scene_runner, player_sprite, npc_sprites, action_sprites, dialogue_ui,
+        finish_dialogue_ui, portrait_background, dialogue_portraits, token_icon,
         count_digits, font, small_font, state):
     return scene_runner(
         BUILDING,
         _load_room_image(),
         player_sprite,
-        npc_sprite,
+        npc_sprites,
+        action_sprites,
         dialogue_ui,
         finish_dialogue_ui,
         portrait_background,
-        noah_portrait,
+        dialogue_portraits,
         token_icon,
         count_digits,
         font,
