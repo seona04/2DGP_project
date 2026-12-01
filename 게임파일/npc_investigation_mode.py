@@ -52,6 +52,7 @@ DIALOGUE_FINISH_REGION = (645, 49, 220, 36)
 
 PLAYER_FRAME_COLUMNS = 4
 PLAYER_FRAME_ROWS = 4
+PLAYER_SPRITE_FILE = "player_detective_walk_animation_sprite.png"
 PLAYER_DRAW_WIDTH = 64
 PLAYER_DRAW_HEIGHT = 80
 PLAYER_FOOT_OFFSET = 30
@@ -223,10 +224,16 @@ def _near_interior_door(x, feet_y):
 
 
 def _draw_player(sprite, direction_row, frame_column, x, feet_y):
-    frame_width = sprite.w // PLAYER_FRAME_COLUMNS
-    frame_height = sprite.h // PLAYER_FRAME_ROWS
-    frame_left = frame_column * frame_width
-    frame_bottom = sprite.h - (direction_row + 1) * frame_height
+    # Divide the sheet by proportional boundaries so odd-sized sheets still
+    # keep their outermost pixel in the final row and column.
+    frame_left = frame_column * sprite.w // PLAYER_FRAME_COLUMNS
+    frame_right = (frame_column + 1) * sprite.w // PLAYER_FRAME_COLUMNS
+    frame_bottom = (
+        sprite.h - (direction_row + 1) * sprite.h // PLAYER_FRAME_ROWS
+    )
+    frame_top = sprite.h - direction_row * sprite.h // PLAYER_FRAME_ROWS
+    frame_width = frame_right - frame_left
+    frame_height = frame_top - frame_bottom
     draw_center_y = CANVAS_HEIGHT - feet_y + PLAYER_FOOT_OFFSET
 
     sprite.clip_draw(
@@ -992,7 +999,7 @@ def _load_assets():
     asset_dir = Path(__file__).resolve().parent
     map_image = load_image(str(asset_dir / "npc_investigation_map.png"))
     player_sprite = load_image(
-        str(asset_dir / "player_walk_animation_sprite.png")
+        str(asset_dir / PLAYER_SPRITE_FILE)
     )
     npc_sprites = {
         npc_id: load_image(
@@ -1037,7 +1044,10 @@ def _load_assets():
     small_font = _load_korean_font(12)
     title_font = _load_korean_font(28)
 
-    if player_sprite.w % PLAYER_FRAME_COLUMNS or player_sprite.h % PLAYER_FRAME_ROWS:
+    if (
+        player_sprite.w < PLAYER_FRAME_COLUMNS
+        or player_sprite.h < PLAYER_FRAME_ROWS
+    ):
         raise RuntimeError("Player walking sprite must use a 4x4 frame grid")
     for image, label in (
         (player_sprite, "player walking sprite"),
