@@ -20,6 +20,7 @@ def start():
         )
         _music = load_music(str(music_path))
 
+    audio_settings.apply_bgm_volume()
     if not _is_playing:
         _music.repeat_play()
         _is_playing = True

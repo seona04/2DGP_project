@@ -3,6 +3,7 @@ import different_game1_after_mode
 import different_start_mode
 import evidence_summary_mode
 import explanation_mode
+import game_ending_mode
 import game_story_mode
 import npc_investigation_mode
 import settings_mode
@@ -48,6 +49,8 @@ def main():
                 )
             elif mode == "explanation":
                 mode = explanation_mode.run()
+            elif mode == "game_ending":
+                mode = game_ending_mode.run()
             else:
                 raise RuntimeError(f"Unknown screen mode: {mode}")
 

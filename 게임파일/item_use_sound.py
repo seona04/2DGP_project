@@ -17,4 +17,5 @@ def play():
         sound_path = Path(__file__).with_name("item_use.mp3")
         _sound = load_wav(str(sound_path))
 
+    audio_settings.apply_sfx_volume()
     _sound.play()

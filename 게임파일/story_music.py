@@ -19,6 +19,7 @@ def start():
         music_path = Path(__file__).with_name("story_music.mp3")
         _music = load_music(str(music_path))
 
+    audio_settings.apply_bgm_volume()
     if not _is_playing and not _is_paused:
         _music.repeat_play()
         _is_playing = True

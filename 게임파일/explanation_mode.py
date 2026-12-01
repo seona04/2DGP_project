@@ -117,7 +117,7 @@ def _run_explanation():
 
         if fade_out_started is not None and opacity <= 0.0:
             if scene_index == len(scenes) - 1:
-                return "title_ui"
+                return "game_ending"
             scene_index += 1
             fade_in_started = monotonic()
             fade_out_started = None

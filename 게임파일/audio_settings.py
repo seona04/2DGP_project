@@ -1,6 +1,29 @@
 sfx_enabled = True
 bgm_enabled = True
 
+MIXER_MAX_VOLUME = 128
+GAME_AUDIO_VOLUME = 64
+INVESTIGATION_BGM_VOLUME = 32
+
+
+def apply_bgm_volume(volume=GAME_AUDIO_VOLUME):
+    if not bgm_enabled:
+        return
+
+    from sdl2.sdlmixer import Mix_VolumeMusic
+
+    volume = max(0, min(MIXER_MAX_VOLUME, int(volume)))
+    Mix_VolumeMusic(volume)
+
+
+def apply_sfx_volume():
+    if not sfx_enabled:
+        return
+
+    from sdl2.sdlmixer import Mix_Volume
+
+    Mix_Volume(-1, GAME_AUDIO_VOLUME)
+
 
 def set_sfx_enabled(enabled):
     global sfx_enabled
