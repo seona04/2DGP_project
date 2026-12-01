@@ -36,6 +36,11 @@ PROFILE_IMAGES = (
     "suspect_profile_lucas.png",
     "suspect_profile_noah.png",
 )
+PROFILE_NAMEPLATE_IMAGES = (
+    "suspect_profile_name_alice.png",
+    "suspect_profile_name_lucas.png",
+    "suspect_profile_name_noah.png",
+)
 SUSPECT_BUTTONS = (
     (140, 66, 230, 82),
     (400, 66, 230, 82),
@@ -44,16 +49,8 @@ SUSPECT_BUTTONS = (
 BUTTON_DRAW_SIZE = (220, 78)
 BUTTON_HOVER_DRAW_SIZE = (238, 84)
 PROFILE_DRAW_SIZE = (720, 360)
-# The names are part of the profile images. Each tuple stores the source
-# rectangle containing that name and a blank patch from the same name plaque.
-PROFILE_NAME_CLIPS = (
-    (339, 78, 458),
-    (339, 78, 458),
-    (339, 54, 480),
-)
-PROFILE_NAME_CLIP_TOP = 68
-PROFILE_NAME_CLIP_HEIGHT = 25
-PROFILE_NAME_CENTER_X = 446
+PROFILE_NAMEPLATE_POSITION = (490, 396)
+PROFILE_NAMEPLATE_DRAW_SIZE = (246, 51)
 SELECT_BUTTON_REGION = (615, 197, 108, 40)
 SELECT_BUTTON_DRAW_SIZE = (100, 36)
 SELECT_BUTTON_HOVER_SIZE = (108, 40)
@@ -83,40 +80,14 @@ def _contains_region(region, mouse_x, mouse_y):
     return left <= mouse_x < right and top <= mouse_y < bottom
 
 
-def _draw_profile(image, profile_index):
+def _draw_profile(image, nameplate):
     draw_width, draw_height = PROFILE_DRAW_SIZE
-    draw_left = CANVAS_WIDTH / 2 - draw_width / 2
-    draw_bottom = CANVAS_HEIGHT / 2 - draw_height / 2
-    scale_x = draw_width / image.w
-    scale_y = draw_height / image.h
-    name_x, name_width, blank_x = PROFILE_NAME_CLIPS[profile_index]
-    name_center_x = name_x + name_width / 2
-    source_y = image.h - PROFILE_NAME_CLIP_TOP - PROFILE_NAME_CLIP_HEIGHT
-
     image.draw(CANVAS_WIDTH // 2, CANVAS_HEIGHT // 2, draw_width, draw_height)
-
-    # Cover the baked-in, left-aligned name with a clean patch from its plaque.
-    image.clip_draw(
-        blank_x,
-        source_y,
-        name_width,
-        PROFILE_NAME_CLIP_HEIGHT,
-        draw_left + name_center_x * scale_x,
-        draw_bottom + (source_y + PROFILE_NAME_CLIP_HEIGHT / 2) * scale_y,
-        name_width * scale_x,
-        PROFILE_NAME_CLIP_HEIGHT * scale_y,
-    )
-
-    # Reuse the original lettering and move it to the plaque's center.
-    image.clip_draw(
-        name_x,
-        source_y,
-        name_width,
-        PROFILE_NAME_CLIP_HEIGHT,
-        draw_left + PROFILE_NAME_CENTER_X * scale_x,
-        draw_bottom + (source_y + PROFILE_NAME_CLIP_HEIGHT / 2) * scale_y,
-        name_width * scale_x,
-        PROFILE_NAME_CLIP_HEIGHT * scale_y,
+    nameplate.draw(
+        PROFILE_NAMEPLATE_POSITION[0],
+        PROFILE_NAMEPLATE_POSITION[1],
+        PROFILE_NAMEPLATE_DRAW_SIZE[0],
+        PROFILE_NAMEPLATE_DRAW_SIZE[1],
     )
 
 
@@ -146,9 +117,14 @@ def _run_suspect_arrest():
         load_image(str(asset_dir / image_name))
         for image_name in PROFILE_IMAGES
     ]
+    profile_nameplate_images = [
+        load_image(str(asset_dir / image_name))
+        for image_name in PROFILE_NAMEPLATE_IMAGES
+    ]
     for image in (
         *suspect_images,
         *profile_images,
+        *profile_nameplate_images,
         title_image,
         select_button_image,
         fade_overlay,
@@ -222,7 +198,8 @@ def _run_suspect_arrest():
 
         if active_profile_index is not None:
             _draw_profile(
-                profile_images[active_profile_index], active_profile_index
+                profile_images[active_profile_index],
+                profile_nameplate_images[active_profile_index],
             )
             button_width, button_height = (
                 SELECT_BUTTON_HOVER_SIZE
