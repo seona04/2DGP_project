@@ -46,7 +46,8 @@ def _load_room_image():
 
 def run(scene_runner, player_sprite, npc_sprites, action_sprites, dialogue_ui,
         finish_dialogue_ui, portrait_background, dialogue_portraits, token_icon,
-        count_digits, font, small_font, state):
+        count_digits, font, small_font, ending_image, fade_overlay, title_font,
+        state):
     return scene_runner(
         BUILDING,
         _load_room_image(),
@@ -61,5 +62,8 @@ def run(scene_runner, player_sprite, npc_sprites, action_sprites, dialogue_ui,
         count_digits,
         font,
         small_font,
+        ending_image,
+        fade_overlay,
+        title_font,
         state,
     )

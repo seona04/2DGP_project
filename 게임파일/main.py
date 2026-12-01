@@ -3,6 +3,7 @@ import evidence_summary_mode
 import game_story_mode
 import npc_investigation_mode
 import settings_mode
+import suspect_arrest_mode
 import title_mode
 import title_UI_mode
 
@@ -31,6 +32,8 @@ def main():
                 mode = evidence_summary_mode.run()
             elif mode == "npc_investigation":
                 mode = npc_investigation_mode.run()
+            elif mode == "suspect_arrest":
+                mode = suspect_arrest_mode.run()
             else:
                 raise RuntimeError(f"Unknown screen mode: {mode}")
 

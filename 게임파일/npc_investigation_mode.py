@@ -34,6 +34,8 @@ INTRO_IMAGE_FILES = (
     "investigation_mode_intro.png",
     "investigation_ui_guide.png",
 )
+INVESTIGATION_END_IMAGE_FILE = "investigation_complete.png"
+INVESTIGATION_FADE_SECONDS = 1.2
 
 TOKEN_ITEM_REGION = (72, 562, 112, 56)
 TOKEN_BUTTON_REGION = TOKEN_ITEM_REGION
@@ -245,16 +247,16 @@ def _npc_render_feet_y(location, dialogue):
 def _draw_npc(
     npc_sprites,
     action_sprites,
-    npc,
     location,
     talking,
     animation_time,
 ):
+    npc_id = location["id"]
     if talking:
         frame_index = 2 + int(animation_time / 0.45) % 2
-        sprite = npc_sprites[npc["id"]]
+        sprite = npc_sprites[npc_id]
         frame_left, frame_bottom, frame_width, frame_height = (
-            NPC_ANIMATION_FRAME_CROPS[npc["id"]][frame_index]
+            NPC_ANIMATION_FRAME_CROPS[npc_id][frame_index]
         )
         feet_y = location.get("talk_feet_y", location["feet_y"])
     elif location.get("action") in action_sprites:
@@ -267,9 +269,9 @@ def _draw_npc(
         feet_y = location["feet_y"]
     else:
         frame_index = int(animation_time / 0.45) % 2
-        sprite = npc_sprites[npc["id"]]
+        sprite = npc_sprites[npc_id]
         frame_left, frame_bottom, frame_width, frame_height = (
-            NPC_ANIMATION_FRAME_CROPS[npc["id"]][frame_index]
+            NPC_ANIMATION_FRAME_CROPS[npc_id][frame_index]
         )
         feet_y = location["feet_y"]
 
@@ -350,6 +352,26 @@ def _available_questions(npc, progress):
         for index, question in enumerate(npc["questions"])
         if index not in progress["asked"]
     ]
+
+
+def _has_available_npc_dialogue(state):
+    for npc_id, npc in NPC_DIALOGUES.items():
+        progress = state["progress"][npc_id]
+        if not _available_questions(npc, progress):
+            continue
+        if progress["visited"] and state["extra_questions"] > 0:
+            return True
+        if not progress["visited"] and state["first_questions"] > 0:
+            return True
+    return False
+
+
+def _investigation_is_complete(state, dialogue):
+    return (
+        state["token_count"] <= 0
+        and dialogue is None
+        and not _has_available_npc_dialogue(state)
+    )
 
 
 def _open_npc_dialogue(npc_id, state):
@@ -635,6 +657,77 @@ def _show_investigation_intros():
     return "continue"
 
 
+def _show_investigation_ending(
+    ending_image,
+    title_font,
+    font,
+    small_font,
+):
+    scene_started = monotonic()
+    while True:
+        elapsed = monotonic() - scene_started
+        opacity = min(elapsed / INVESTIGATION_FADE_SECONDS, 1.0)
+        for event in get_events():
+            if event.type == SDL_QUIT:
+                return "exit"
+            if (
+                opacity >= 1.0
+                and event.type == SDL_MOUSEBUTTONDOWN
+                and event.button == SDL_BUTTON_LEFT
+            ):
+                return "suspect_arrest"
+
+        clear_canvas()
+        ending_image.opacify(opacity)
+        ending_image.draw(
+            CANVAS_WIDTH // 2,
+            CANVAS_HEIGHT // 2,
+            CANVAS_WIDTH,
+            CANVAS_HEIGHT,
+        )
+        ending_image.opacify(1.0)
+
+        title_color = tuple(
+            int(channel * opacity) for channel in (255, 225, 156)
+        )
+        body_color = tuple(
+            int(channel * opacity) for channel in (244, 224, 190)
+        )
+        _draw_centered_font_line(
+            title_font,
+            CANVAS_WIDTH // 2,
+            445,
+            "수사 모드를 마칩니다...",
+            28,
+            title_color,
+        )
+        _draw_centered_font_line(
+            font,
+            CANVAS_WIDTH // 2,
+            402,
+            "수사 토큰을 모두 사용했습니다.",
+            17,
+            body_color,
+        )
+        if opacity >= 1.0:
+            pulse = (sin(elapsed * 2 * pi / 1.1) + 1) / 2
+            prompt_color = (
+                int(255 * (0.72 + 0.28 * pulse)),
+                int(210 * (0.72 + 0.28 * pulse)),
+                int(135 * (0.72 + 0.28 * pulse)),
+            )
+            _draw_centered_font_line(
+                small_font,
+                CANVAS_WIDTH // 2,
+                34,
+                "클릭하여 범인 검거 모드로 이동",
+                12,
+                prompt_color,
+            )
+        update_canvas()
+        delay(0.01)
+
+
 def _run_interior(
     building,
     room_image,
@@ -649,6 +742,9 @@ def _run_interior(
     count_digits,
     font,
     small_font,
+    ending_image,
+    fade_overlay,
+    title_font,
     state,
 ):
     pressed_keys = set()
@@ -660,15 +756,24 @@ def _run_interior(
     dialogue = None
     status_message = None
     status_until = 0.0
+    ending_started = None
 
     while True:
         current_time = monotonic()
         delta_time = min(current_time - previous_time, MAX_FRAME_DELTA)
         previous_time = current_time
+        if _investigation_is_complete(state, dialogue):
+            if ending_started is None:
+                ending_started = current_time
+                pressed_keys.clear()
         if current_time >= status_until:
             status_message = None
 
         for event in get_events():
+            if ending_started is not None:
+                if event.type == SDL_QUIT:
+                    return "exit"
+                continue
             if event.type == SDL_QUIT:
                 return "exit"
             if event.type == SDL_KEYDOWN:
@@ -742,7 +847,14 @@ def _run_interior(
                         status_until = monotonic() + STATUS_MESSAGE_SECONDS
                     pressed_keys.clear()
 
-        if dialogue is None:
+        if _investigation_is_complete(state, dialogue):
+            if ending_started is None:
+                ending_started = monotonic()
+                pressed_keys.clear()
+
+        if ending_started is not None:
+            frame_column = 0
+        elif dialogue is None:
             if SDLK_s in pressed_keys and _near_interior_door(
                 player_x, player_feet_y
             ):
@@ -805,7 +917,6 @@ def _run_interior(
                 _draw_npc(
                     npc_sprites,
                     action_sprites,
-                    npc,
                     location,
                     dialogue is not None
                     and dialogue["npc_id"] == location["id"],
@@ -826,7 +937,6 @@ def _run_interior(
                 _draw_npc(
                     npc_sprites,
                     action_sprites,
-                    npc,
                     location,
                     dialogue is not None
                     and dialogue["npc_id"] == location["id"],
@@ -847,7 +957,29 @@ def _run_interior(
                 dialogue,
                 state,
             )
+        fade_progress = 0.0
+        if ending_started is not None:
+            fade_progress = min(
+                (monotonic() - ending_started) / INVESTIGATION_FADE_SECONDS,
+                1.0,
+            )
+            fade_overlay.opacify(fade_progress)
+            for _ in range(6):
+                fade_overlay.draw(
+                    CANVAS_WIDTH // 2,
+                    CANVAS_HEIGHT // 2,
+                    CANVAS_WIDTH,
+                    CANVAS_HEIGHT,
+                )
+            fade_overlay.opacify(1.0)
         update_canvas()
+        if fade_progress >= 1.0:
+            return _show_investigation_ending(
+                ending_image,
+                title_font,
+                font,
+                small_font,
+            )
         delay(0.01)
 
 
@@ -892,8 +1024,13 @@ def _load_assets():
     }
     token_icon = load_image(str(asset_dir / "investigation_token.png"))
     count_digits = load_image(str(asset_dir / "item_count_digits.png"))
+    ending_image = load_image(
+        str(asset_dir / INVESTIGATION_END_IMAGE_FILE)
+    )
+    fade_overlay = load_image(str(asset_dir / "pause_dim.png"))
     font = _load_korean_font(17)
     small_font = _load_korean_font(12)
+    title_font = _load_korean_font(28)
 
     if player_sprite.w % PLAYER_FRAME_COLUMNS or player_sprite.h % PLAYER_FRAME_ROWS:
         raise RuntimeError("Player walking sprite must use a 4x4 frame grid")
@@ -904,6 +1041,8 @@ def _load_assets():
         (portrait_background, "portrait background"),
         (token_icon, "investigation token"),
         (count_digits, "item count digits"),
+        (ending_image, "investigation ending image"),
+        (fade_overlay, "investigation fade overlay"),
     ):
         result = SDL_SetTextureBlendMode(image.texture, SDL_BLENDMODE_BLEND)
         if result != 0:
@@ -946,6 +1085,9 @@ def _load_assets():
         count_digits,
         font,
         small_font,
+        ending_image,
+        fade_overlay,
+        title_font,
     )
 
 
@@ -967,6 +1109,9 @@ def run(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
         count_digits,
         font,
         small_font,
+        ending_image,
+        fade_overlay,
+        title_font,
     ) = _load_assets()
     state = _new_investigation_state(initial_token_count)
 
@@ -1021,6 +1166,9 @@ def run(initial_token_count=INITIAL_INVESTIGATION_TOKEN_COUNT):
                 count_digits,
                 font,
                 small_font,
+                ending_image,
+                fade_overlay,
+                title_font,
                 state,
             )
             if result != "outside":
