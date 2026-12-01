@@ -3,6 +3,7 @@
 from pathlib import Path
 from time import monotonic
 
+import title_music
 from pico2d import (
     SDL_BLENDMODE_BLEND,
     SDL_BUTTON_LEFT,
@@ -25,6 +26,7 @@ FADE_IN_SECONDS = 0.6
 
 
 def run():
+    title_music.start()
     image_path = Path(__file__).with_name(ENDING_IMAGE_FILE)
     ending_image = load_image(str(image_path))
     blend_result = SDL_SetTextureBlendMode(
