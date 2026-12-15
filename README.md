@@ -9,4 +9,4 @@ https://www.youtube.com/watch?v=NukmNGxKmY4
 
 
 최종 지인 플레이 및 인터뷰 영상
-https://youtu.be/JW879xD5cyc
+https://youtu.be/Zh3BEgMqRmA
